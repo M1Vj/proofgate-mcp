@@ -1,0 +1,32 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.M1Vj/proofgate-mcp",
+  "description": "Deterministic live and offline preflight verification MCP server emitting SHA-256 hashed proofgate_receipt_v1 evidence receipts with explicit not_tested boundaries and baseline diffing.",
+  "version": "1.0.0",
+  "repository": {
+    "url": "https://github.com/M1Vj/proofgate-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "proofgate-mcp",
+      "version": "1.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp-stdio"
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://proofgate-mcp.workers.dev/mcp"
+    }
+  ]
+}

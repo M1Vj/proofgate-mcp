@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.7"
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Verify Apify Dockerfile uses frozen lockfile
+        run: |
+          grep -q -- '--frozen-lockfile' apps/apify-actor/Dockerfile
+          ! grep -Eq 'bun add[[:space:]]+apify' apps/apify-actor/Dockerfile
+      - name: Verify packages/core stays pure Web-standard
+        run: |
+          ! grep -rnE 'node:|process\.|Buffer|Bun\.' packages/core/src
+      - name: Typecheck core (Web-standard), worker, and workspace
+        run: bun run typecheck
+      - name: Run full test suite
+        run: bun test

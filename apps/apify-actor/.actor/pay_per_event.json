@@ -1,0 +1,27 @@
+{
+  "grounding-check": {
+    "eventTitle": "Claim Grounding Verification",
+    "eventDescription": "Verify verbatim claim quotes and character offsets against supplied source documents and emit a SHA-256 proofgate_receipt_v1.",
+    "eventPriceUsd": 0.005
+  },
+  "email-auth-check": {
+    "eventTitle": "Email Authentication Verification (SPF/DMARC/DKIM)",
+    "eventDescription": "Verify SPF, DMARC, and explicit DKIM selectors via snapshot or live DNS-over-HTTPS and emit a SHA-256 proofgate_receipt_v1.",
+    "eventPriceUsd": 0.005
+  },
+  "web-release-check": {
+    "eventTitle": "Web Release Preflight Verification",
+    "eventDescription": "Verify HTTP status, noindex directives, canonical link, security headers, robots.txt/llms.txt, and optional form contract.",
+    "eventPriceUsd": 0.01
+  },
+  "hreflang-cluster": {
+    "eventTitle": "Hreflang Cluster Verification",
+    "eventDescription": "Verify BCP-47 tags, self-references, reciprocal return links, and conflicts across up to 25 cluster URLs or HTML fixtures.",
+    "eventPriceUsd": 0.02
+  },
+  "merchant-feed-check": {
+    "eventTitle": "Google Merchant TSV Feed Verification",
+    "eventDescription": "Verify up to 5,000 Google Merchant TSV rows for required columns, duplicate IDs, pricing, availability, HTTPS links, and optional HEAD checks.",
+    "eventPriceUsd": 0.02
+  }
+}

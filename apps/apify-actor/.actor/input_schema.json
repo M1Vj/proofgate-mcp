@@ -1,0 +1,29 @@
+{
+  "title": "ProofGate MCP Input",
+  "description": "Run a single deterministic ProofGate verification check (or connect via Apify Standby Mode to POST /mcp or POST /v1/:tool).",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "tool": {
+      "title": "Verification Tool",
+      "type": "string",
+      "description": "Which ProofGate deterministic verifier to execute in single-run mode.",
+      "enum": [
+        "verify_claim_grounding",
+        "verify_email_auth",
+        "verify_web_release",
+        "verify_hreflang_live",
+        "verify_merchant_feed"
+      ],
+      "default": "verify_claim_grounding"
+    },
+    "arguments": {
+      "title": "Tool Arguments",
+      "type": "object",
+      "description": "JSON argument payload matching the selected tool's schema.",
+      "editor": "json",
+      "default": {}
+    }
+  },
+  "required": ["tool", "arguments"]
+}
