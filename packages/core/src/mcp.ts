@@ -308,12 +308,17 @@ export interface JsonRpcResponse {
 }
 
 export interface McpHandlerOptions extends ToolExecutionOptions {
-  onToolSucceeded?: (tool: ProofGateToolName, receipt: ProofGateReceiptV1) => Promise<void> | void;
+  onToolSucceeded?: (
+    tool: ProofGateToolName,
+    receipt: ProofGateReceiptV1,
+    meta?: { batchIndex: number; id: string | number | null },
+  ) => Promise<void> | void;
 }
 
 async function handleSingleMcpRequest(
   payload: unknown,
   options: McpHandlerOptions = {},
+  batchIndex = 0,
 ): Promise<JsonRpcResponse | null> {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     return {
@@ -401,7 +406,7 @@ async function handleSingleMcpRequest(
         resolveHostIps: options.resolveHostIps,
       });
       if (options.onToolSucceeded) {
-        await options.onToolSucceeded(toolName, receipt);
+        await options.onToolSucceeded(toolName, receipt, { batchIndex, id });
       }
       return {
         jsonrpc: "2.0",
@@ -474,13 +479,13 @@ export async function handleMcpRequest(
       };
     }
     const responses: JsonRpcResponse[] = [];
-    for (const item of payload) {
-      const res = await handleSingleMcpRequest(item, options);
+    for (let i = 0; i < payload.length; i++) {
+      const res = await handleSingleMcpRequest(payload[i], options, i);
       if (res !== null) {
         responses.push(res);
       }
     }
     return responses.length > 0 ? responses : null;
   }
-  return handleSingleMcpRequest(payload, options);
+  return handleSingleMcpRequest(payload, options, 0);
 }

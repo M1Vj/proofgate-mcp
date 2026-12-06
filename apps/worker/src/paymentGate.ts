@@ -476,12 +476,21 @@ export async function evaluatePaymentGate(
         return {
           allowed: false,
           reason: "invalid_api_key",
-          response: build402Response(
-            tool,
-            request.url,
-            env,
-            "invalid_api_key",
-            "Invalid Bearer API key.",
+          response: new Response(
+            JSON.stringify({
+              error: "INVALID_API_KEY",
+              reason: "invalid_api_key",
+              message: "Invalid Bearer API key.",
+            }),
+            {
+              status: 401,
+              headers: {
+                "Content-Type": "application/json; charset=utf-8",
+                "WWW-Authenticate": 'Bearer realm="proofgate-mcp"',
+                "Cache-Control": "no-store",
+                "Access-Control-Allow-Origin": "*",
+              },
+            },
           ),
         };
       }
@@ -489,12 +498,21 @@ export async function evaluatePaymentGate(
       return {
         allowed: false,
         reason: "missing_api_key",
-        response: build402Response(
-          tool,
-          request.url,
-          env,
-          "missing_api_key",
-          "Valid Bearer API key required for this tool or volume.",
+        response: new Response(
+          JSON.stringify({
+            error: "MISSING_API_KEY",
+            reason: "missing_api_key",
+            message: "Valid Bearer API key required for this tool or volume.",
+          }),
+          {
+            status: 401,
+            headers: {
+              "Content-Type": "application/json; charset=utf-8",
+              "WWW-Authenticate": 'Bearer realm="proofgate-mcp"',
+              "Cache-Control": "no-store",
+              "Access-Control-Allow-Origin": "*",
+            },
+          },
         ),
       };
     }

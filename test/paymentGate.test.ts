@@ -668,4 +668,98 @@ describe("Worker x402 v2 Payment Gate, DoH Precheck & MCP 2025-03-26 Endpoints",
     const batchBody = (await batchRes.json()) as Array<{ id: number }>;
     expect(batchBody.map((item) => item.id)).toEqual([1, 2]);
   });
+
+  test("mixed free+paid MCP batch triggers ZERO /settle when paid item fails; DoH NXDOMAIN returns 502; api_key mode returns 401 without x402 header", async () => {
+    const env: WorkerEnv = {
+      PROOFGATE_PAYMENT_MODE: "x402",
+      PROOFGATE_X402_PAY_TO: "0x4444444444444444444444444444444444444444",
+      PROOFGATE_X402_NETWORK: "eip155:8453",
+      PROOFGATE_X402_FACILITATOR_URL: "https://facilitator.example",
+    };
+
+    // 1. Mixed batch: item 0 is free-demo claim_grounding (succeeds), item 1 is paid web_release hitting SSRF (fails) -> ZERO /settle!
+    const mixedCalls: string[] = [];
+    const mixedWorker = createWorkerHandler({
+      facilitatorFetchImpl: createStrictMockFacilitator({
+        onCall: (url) => mixedCalls.push(url),
+      }),
+      resolveHostIps: async () => ["93.184.216.34"],
+    });
+    const mcpUrl = "https://proofgate.example/mcp";
+    const mcpSig = makeValidPaymentSignature("verify_web_release", mcpUrl, env);
+    const mixedRes = await mixedWorker.fetch(
+      new Request(mcpUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "PAYMENT-SIGNATURE": mcpSig },
+        body: JSON.stringify([
+          {
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: {
+              name: "verify_claim_grounding",
+              arguments: {
+                sources: [{ id: "s1", text: "Hello world." }],
+                claims: [{ claim_id: "c1", source_id: "s1", verbatim_quote: "Hello world." }],
+              },
+            },
+          },
+          {
+            jsonrpc: "2.0",
+            id: 2,
+            method: "tools/call",
+            params: {
+              name: "verify_web_release",
+              arguments: { url: "http://127.0.0.1/admin" },
+            },
+          },
+        ]),
+      }),
+      env,
+    );
+    expect(mixedRes.status).toBe(200);
+    expect(mixedRes.headers.get("PAYMENT-RESPONSE")).toBeNull();
+    expect(mixedCalls).toEqual(["https://facilitator.example/verify"]); // ZERO /settle!
+    const mixedJson = (await mixedRes.json()) as Array<{ id: number; result: { isError: boolean } }>;
+    expect(mixedJson[0]?.result.isError).toBe(false);
+    expect(mixedJson[1]?.result.isError).toBe(true);
+
+    // 2. DoH NXDOMAIN (Status: 3) -> 502 OperationalFetchError (not 403) + ZERO /settle
+    const nxCalls: string[] = [];
+    const nxWorker = createWorkerHandler({
+      facilitatorFetchImpl: createStrictMockFacilitator({
+        onCall: (url) => nxCalls.push(url),
+      }),
+      dohFetchImpl: async () => new Response(JSON.stringify({ Status: 3 }), { status: 200 }),
+    });
+    const wrUrl = "https://proofgate.example/v1/verify_web_release";
+    const wrSig = makeValidPaymentSignature("verify_web_release", wrUrl, env);
+    const nxRes = await nxWorker.fetch(
+      new Request(wrUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "PAYMENT-SIGNATURE": wrSig },
+        body: JSON.stringify({ url: "https://nonexistent.invalid/page" }),
+      }),
+      env,
+    );
+    expect(nxRes.status).toBe(502);
+    expect(nxCalls).toEqual(["https://facilitator.example/verify"]);
+
+    // 3. PROOFGATE_PAYMENT_MODE="api_key" returns 401 + WWW-Authenticate without empty-payTo PAYMENT-REQUIRED header
+    const apiKeyEnv: WorkerEnv = {
+      PROOFGATE_PAYMENT_MODE: "api_key",
+      PROOFGATE_API_KEYS_SHA256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    };
+    const apiKeyRes = await mixedWorker.fetch(
+      new Request(wrUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: "https://public.example/page" }),
+      }),
+      apiKeyEnv,
+    );
+    expect(apiKeyRes.status).toBe(401);
+    expect(apiKeyRes.headers.get("WWW-Authenticate")).toContain("Bearer");
+    expect(apiKeyRes.headers.get("PAYMENT-REQUIRED")).toBeNull();
+  });
 });

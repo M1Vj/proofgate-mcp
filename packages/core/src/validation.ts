@@ -329,6 +329,9 @@ export function validateMerchantFeedInput(args: unknown): void {
   if (args["tsv_content"] === undefined && args["feed_url"] === undefined) {
     throw new InvalidInputError("Either 'tsv_content' or 'feed_url' must be supplied");
   }
+  if (args["tsv_content"] !== undefined && args["feed_url"] !== undefined) {
+    throw new InvalidInputError("Provide either 'tsv_content' or 'feed_url', not both");
+  }
   if (args["sample_head_checks"] !== undefined) {
     const count = args["sample_head_checks"];
     if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > 10) {

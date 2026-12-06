@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import path from "node:path";
 import { processMcpStdioLines, runCli } from "../apps/cli/src/cli.ts";
 import { verifyReceiptHash, type ProofGateReceiptV1 } from "../packages/core/src/index.ts";
+
+const REPO_ROOT = path.resolve(import.meta.dir, "..");
 
 describe("ProofGate CLI & stdio MCP server", () => {
   test("returns exit code 0 on pass, 1 on fail, 2 on SSRF/usage error, and diffs against baseline", async () => {
@@ -119,7 +122,7 @@ describe("ProofGate CLI & stdio MCP server", () => {
         }),
       ],
       {
-        cwd: "/Users/vjmabansag/Projects/proofgate-mcp",
+        cwd: REPO_ROOT,
         stdout: "pipe",
         stderr: "pipe",
       },
@@ -143,7 +146,7 @@ describe("ProofGate CLI & stdio MCP server", () => {
       ].join("\n") + "\n";
 
     const proc = Bun.spawn(["bun", "apps/cli/src/cli.ts", "mcp-stdio"], {
-      cwd: "/Users/vjmabansag/Projects/proofgate-mcp",
+      cwd: REPO_ROOT,
       stdin: new TextEncoder().encode(input),
       stdout: "pipe",
       stderr: "pipe",

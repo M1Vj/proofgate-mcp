@@ -237,14 +237,16 @@ export function isApifyProductionRuntime(
 export function detectStandbyMode(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
+  if (env["PROOFGATE_ACTOR_MODE"] === "standby") {
+    return true;
+  }
   if (env["PROOFGATE_ACTOR_MODE"] === "single-run") {
     return false;
   }
-  return (
-    env["PROOFGATE_ACTOR_MODE"] === "standby" ||
-    env["APIFY_META_ORIGIN"] === "STANDBY" ||
-    Boolean(env["ACTOR_STANDBY_PORT"] || env["ACTOR_WEB_SERVER_PORT"])
-  );
+  if (env["APIFY_META_ORIGIN"]) {
+    return env["APIFY_META_ORIGIN"] === "STANDBY";
+  }
+  return Boolean(env["ACTOR_STANDBY_PORT"] || env["ACTOR_WEB_SERVER_PORT"]);
 }
 
 export function resolveStandbyPort(
@@ -291,14 +293,21 @@ export function createApifyChargeEvent(
         402,
       );
     }
-    if (chargeRes.eventChargeLimitReached === true) {
+    if (typeof chargeRes.chargedCount !== "number") {
       throw new ProofGateError(
-        "APIFY_CHARGE_LIMIT_REACHED",
-        `Apify pay-per-event charge limit reached for event '${eventName}' (count=${count}).`,
+        "APIFY_CHARGE_UNCONFIRMED",
+        `Apify pay-per-event charge omitted numeric chargedCount for event '${eventName}' (count=${count}).`,
         402,
       );
     }
-    if (typeof chargeRes.chargedCount === "number" && chargeRes.chargedCount < count) {
+    if (chargeRes.chargedCount < count) {
+      if (chargeRes.eventChargeLimitReached === true) {
+        throw new ProofGateError(
+          "APIFY_CHARGE_LIMIT_REACHED",
+          `Apify pay-per-event charge limit reached for event '${eventName}' (charged=${chargeRes.chargedCount}, requested=${count}).`,
+          402,
+        );
+      }
       throw new ProofGateError(
         "APIFY_CHARGE_UNDERCHARGED",
         `Apify pay-per-event charged ${chargeRes.chargedCount} of ${count} requested event(s) for '${eventName}'.`,

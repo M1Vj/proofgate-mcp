@@ -79,11 +79,11 @@ async function resolvePinnedAddress(
   lookupFn: GuardedLookupFn,
   signal?: AbortSignal,
   timeoutMs = 10_000,
-): Promise<{ ip: string; family: 4 | 6; servername: string }> {
+): Promise<{ ip: string; family: 4 | 6; servername?: string }> {
   const rawHostname = url.hostname.toLowerCase();
   const hostNoDot = rawHostname.endsWith(".") ? rawHostname.slice(0, -1) : rawHostname;
 
-  // IPv6 literal
+  // IPv6 literal (RFC 6066 forbids IP addresses in TLS SNI)
   if (rawHostname.startsWith("[") || rawHostname.includes(":")) {
     const bare =
       rawHostname.startsWith("[") && rawHostname.endsWith("]")
@@ -92,15 +92,15 @@ async function resolvePinnedAddress(
     if (isPrivateOrReservedIp(bare)) {
       throw new SsrfBlockedError(`Blocked non-public IPv6 address: ${bare}`);
     }
-    return { ip: bare, family: 6, servername: bare };
+    return { ip: bare, family: 6 };
   }
 
-  // IPv4 literal
+  // IPv4 literal (RFC 6066 forbids IP addresses in TLS SNI)
   if (isStrictIpv4Literal(hostNoDot)) {
     if (isPrivateOrReservedIp(hostNoDot)) {
       throw new SsrfBlockedError(`Blocked non-public IPv4 address: ${hostNoDot}`);
     }
-    return { ip: hostNoDot, family: 4, servername: hostNoDot };
+    return { ip: hostNoDot, family: 4 };
   }
 
   if (signal?.aborted) {
@@ -259,7 +259,7 @@ export function createGuardedFetch(options: GuardedFetchOptions = {}): FetchLike
         method,
         path,
         headers,
-        ...(isHttps ? { servername: pinned.servername } : {}),
+        ...(isHttps && pinned.servername ? { servername: pinned.servername } : {}),
       };
 
       const handleResponse = (res: http.IncomingMessage) => {
@@ -293,6 +293,7 @@ export function createGuardedFetch(options: GuardedFetchOptions = {}): FetchLike
         }
 
         let streamClosed = false;
+        let detachStreamAbort = () => {};
         const stream = new ReadableStream<Uint8Array>({
           start(controller) {
             const onStreamAbort = () => {
@@ -318,7 +319,7 @@ export function createGuardedFetch(options: GuardedFetchOptions = {}): FetchLike
               signal.addEventListener("abort", onStreamAbort, { once: true });
             }
 
-            const detachStreamAbort = () => {
+            detachStreamAbort = () => {
               if (signal) {
                 signal.removeEventListener("abort", onStreamAbort);
               }
@@ -374,7 +375,7 @@ export function createGuardedFetch(options: GuardedFetchOptions = {}): FetchLike
           },
           cancel() {
             streamClosed = true;
-            cleanupAbort();
+            detachStreamAbort();
             res.destroy();
             req.destroy();
           },

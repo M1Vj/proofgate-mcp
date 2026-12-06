@@ -264,6 +264,20 @@ describe("Apify Standby & Single-Run Pay-Per-Event Actor", () => {
     expect(detectStandbyMode({ PROOFGATE_ACTOR_MODE: "standby" })).toBe(true);
     expect(
       detectStandbyMode({
+        APIFY_IS_AT_HOME: "1",
+        APIFY_META_ORIGIN: "WEB",
+        ACTOR_WEB_SERVER_PORT: "4321",
+      }),
+    ).toBe(false);
+    expect(
+      detectStandbyMode({
+        APIFY_IS_AT_HOME: "1",
+        APIFY_META_ORIGIN: "API",
+        ACTOR_WEB_SERVER_PORT: "4321",
+      }),
+    ).toBe(false);
+    expect(
+      detectStandbyMode({
         ACTOR_WEB_SERVER_PORT: "4321",
         PROOFGATE_ACTOR_MODE: "single-run",
       }),
@@ -377,6 +391,54 @@ describe("Apify Standby & Single-Run Pay-Per-Event Actor", () => {
       }),
     ).rejects.toThrow(ProofGateError);
     expect(pushed.length).toBe(0);
+
+    // 4b. Final budget unit: eventChargeLimitReached: true WITH chargedCount: 1 succeeds and delivers paid receipt
+    const finalUnitSdk: ApifySdkLike = {
+      Actor: {
+        init: async () => {},
+        exit: async () => {},
+        getInput: async () => null,
+        pushData: async () => {},
+        charge: async () => ({ eventChargeLimitReached: true, chargedCount: 1 }),
+      },
+    };
+    const finalUnitCharge = createApifyChargeEvent(finalUnitSdk, { APIFY_IS_AT_HOME: "1" });
+    const finalPushed: ProofGateReceiptV1[] = [];
+    const finalReceipt = await runSingleActorMode({
+      input: {
+        tool: "verify_claim_grounding",
+        arguments: {
+          sources: [{ id: "s1", text: "Final budget unit." }],
+          claims: [{ claim_id: "c1", source_id: "s1", verbatim_quote: "Final budget unit." }],
+        },
+      },
+      chargeEvent: finalUnitCharge,
+      pushData: (item) => {
+        finalPushed.push(item);
+      },
+    });
+    expect(finalReceipt.status).toBe("pass");
+    expect(finalPushed.length).toBe(1);
+
+    // 4c. Missing/non-numeric chargedCount fails closed with 402 APIFY_CHARGE_UNCONFIRMED
+    const missingCountSdk: ApifySdkLike = {
+      Actor: {
+        init: async () => {},
+        exit: async () => {},
+        getInput: async () => null,
+        pushData: async () => {},
+        charge: async () => ({ eventChargeLimitReached: false }),
+      },
+    };
+    const missingCountCharge = createApifyChargeEvent(missingCountSdk, { APIFY_IS_AT_HOME: "1" });
+    try {
+      await missingCountCharge("grounding-check", 1);
+      expect.unreachable("Expected ProofGateError when chargedCount is missing");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ProofGateError);
+      expect((error as ProofGateError).code).toBe("APIFY_CHARGE_UNCONFIRMED");
+      expect((error as ProofGateError).statusCode).toBe(402);
+    }
 
     // 5. Missing SDK in production or without PROOFGATE_APIFY_OFFLINE_DEV=1 fails closed
     await expect(

@@ -84,8 +84,14 @@ export function createCloudflareDohResolver(dohFetchImpl?: FetchLike): ResolveHo
         throw new OperationalFetchError(`DoH ${rrType} returned malformed JSON for ${hostname}`, 502);
       }
 
-      // Status 0 = NOERROR, 3 = NXDOMAIN
-      if (parsed.Status !== undefined && parsed.Status !== 0 && parsed.Status !== 3) {
+      // Status 0 = NOERROR; Status 3 (NXDOMAIN) and other RCODEs are operational DNS errors (502)
+      if (parsed.Status === 3) {
+        throw new OperationalFetchError(
+          `DoH ${rrType} returned NXDOMAIN for ${hostname}`,
+          502,
+        );
+      }
+      if (parsed.Status !== undefined && parsed.Status !== 0) {
         throw new OperationalFetchError(
           `DoH ${rrType} returned DNS RCODE ${parsed.Status} for ${hostname}`,
           502,
@@ -164,10 +170,11 @@ export function buildDiscoveryManifest(origin: string) {
 
 function extractMcpToolCalls(
   payload: unknown,
-): Array<{ tool: ProofGateToolName; args: unknown }> {
+): Array<{ batchIndex: number; tool: ProofGateToolName; args: unknown }> {
   const items = Array.isArray(payload) ? payload : [payload];
-  const calls: Array<{ tool: ProofGateToolName; args: unknown }> = [];
-  for (const item of items) {
+  const calls: Array<{ batchIndex: number; tool: ProofGateToolName; args: unknown }> = [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     const obj = item as Record<string, unknown>;
     const hasId = Object.prototype.hasOwnProperty.call(obj, "id") && obj["id"] !== undefined;
@@ -178,6 +185,7 @@ function extractMcpToolCalls(
         const name = (params as Record<string, unknown>)["name"];
         if (typeof name === "string" && isProofGateToolName(name)) {
           calls.push({
+            batchIndex: i,
             tool: name,
             args: (params as Record<string, unknown>)["arguments"] ?? {},
           });
@@ -300,6 +308,7 @@ export function createWorkerHandler(options: CreateWorkerHandlerOptions = {}) {
         }
 
         let pendingSettlement: X402SettlementContext | undefined;
+        let paidBatchIndex: number | undefined;
         const mode = resolvePaymentMode(env);
         const toolCalls = extractMcpToolCalls(payload);
         if (mode !== "disabled" && toolCalls.length > 0) {
@@ -317,6 +326,7 @@ export function createWorkerHandler(options: CreateWorkerHandlerOptions = {}) {
               return gate.response;
             }
             pendingSettlement = gate.settlement;
+            paidBatchIndex = call.batchIndex;
           } else if (paidCalls.length > 1) {
             const apiKeyAllowed =
               (mode === "api_key" || mode === "hybrid") &&
@@ -334,19 +344,21 @@ export function createWorkerHandler(options: CreateWorkerHandlerOptions = {}) {
           }
         }
 
-        let toolSucceeded = false;
+        let paidToolSucceeded = false;
         const rpcResponse = await handleMcpRequest(payload, {
           fetchImpl: options.fetchImpl,
           resolveHostIps,
-          onToolSucceeded: () => {
-            toolSucceeded = true;
+          onToolSucceeded: (_tool, _receipt, meta) => {
+            if (paidBatchIndex !== undefined && meta?.batchIndex === paidBatchIndex) {
+              paidToolSucceeded = true;
+            }
           },
         });
         if (rpcResponse === null) {
           return new Response(null, { status: 202, headers: CORS_HEADERS });
         }
         const extraHeaders: Record<string, string> = {};
-        if (pendingSettlement && toolSucceeded) {
+        if (pendingSettlement && paidToolSucceeded) {
           const settlement = await settleX402Payment(pendingSettlement);
           if (!settlement.settled && settlement.response) {
             return settlement.response;

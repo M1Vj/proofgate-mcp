@@ -50,7 +50,7 @@ Tools:
 Exit codes:
   0  Verification passed
   1  Verification failed or partial
-  2  Input, usage, or SSRF validation error
+  2  Input, usage, SSRF, or operational fetch error
 `;
 
 export async function runCli(argv: string[], io: CliIo): Promise<number> {
