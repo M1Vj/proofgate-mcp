@@ -3,7 +3,7 @@
   "name": "io.github.M1Vj/proofgate-mcp",
   "title": "ProofGate MCP",
   "description": "Deterministic live and offline verification MCP server emitting SHA-256 JSON receipts.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "repository": {
     "url": "https://github.com/M1Vj/proofgate-mcp",
     "source": "github"
@@ -11,10 +11,16 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/m1vj/proofgate-mcp:1.0.0",
+      "identifier": "ghcr.io/m1vj/proofgate-mcp:1.0.1",
       "transport": {
         "type": "stdio"
       }
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://proofgate-mcp.bjmabansag22.workers.dev/mcp"
     }
   ]
 }
