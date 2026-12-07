@@ -43,4 +43,4 @@ jobs:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
         run: |
           npx --yes apify-cli@latest login --token "$APIFY_TOKEN"
-          npx --yes apify-cli@latest push --dir apps/apify-actor
+          npx --yes apify-cli@latest push

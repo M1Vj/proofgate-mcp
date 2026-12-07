@@ -1,0 +1,10 @@
+{
+  "actorSpecification": 1,
+  "name": "proofgate-mcp",
+  "title": "ProofGate MCP - Deterministic Preflight Verification & Evidence Receipts",
+  "description": "Deterministic live and offline verification MCP server emitting SHA-256 hashed proofgate_receipt_v1 JSON evidence receipts with explicit not_tested boundaries and baseline diffing.",
+  "version": "1.0",
+  "usesStandbyMode": true,
+  "input": "../apps/apify-actor/.actor/input_schema.json",
+  "dockerfile": "../apps/apify-actor/Dockerfile"
+}
