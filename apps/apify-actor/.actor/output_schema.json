@@ -1,0 +1,14 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "ProofGate MCP Verification Receipts",
+  "description": "Deterministic SHA-256 proofgate_receipt_v1 JSON evidence receipts emitted to the default dataset.",
+  "type": "object",
+  "properties": {
+    "receipts": {
+      "type": "string",
+      "title": "Verification Receipts",
+      "description": "SHA-256 hashed proofgate_receipt_v1 JSON items emitted by single-run verifications.",
+      "template": "{{links.apiDefaultDatasetUrl}}/items"
+    }
+  }
+}

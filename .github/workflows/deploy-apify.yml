@@ -1,6 +1,17 @@
 name: Deploy Apify Standby Actor
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "packages/core/**"
+      - "apps/cli/**"
+      - "apps/apify-actor/**"
+      - ".actor/**"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/deploy-apify.yml"
   workflow_dispatch:
 
 jobs:
@@ -8,6 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      APIFY_ACTOR_SLUG: m1vj~proofgate-mcp
+      APIFY_ACTOR_VERSION: "1.0"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -19,7 +33,7 @@ jobs:
         run: |
           if [ -z "$APIFY_TOKEN" ]; then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::APIFY_TOKEN secret not configured; skipping Apify Actor push."
+            echo "::notice::APIFY_TOKEN secret not configured; skipping Apify Actor build."
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
@@ -37,10 +51,33 @@ jobs:
           bun run typecheck
           bun test
 
-      - name: Push Actor to Apify
+      - name: Trigger and verify Apify Actor cloud build via REST API
         if: steps.creds.outputs.configured == 'true'
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
         run: |
-          npx --yes apify-cli@latest login --token "$APIFY_TOKEN"
-          npx --yes apify-cli@latest push
+          set -euo pipefail
+          # Uses direct Apify v2 REST API with zero unpinned CLI package execution.
+          response="$(curl --fail-with-body --silent --show-error --max-time 320 \
+            -X POST \
+            -H "Authorization: Bearer ${APIFY_TOKEN}" \
+            "https://api.apify.com/v2/acts/${APIFY_ACTOR_SLUG}/builds?version=${APIFY_ACTOR_VERSION}&tag=latest&waitForFinish=300")"
+
+          build_id="$(printf '%s' "$response" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")).data; if (!d || !d.id) process.exit(1); console.log(d.id);')"
+          status="$(printf '%s' "$response" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")).data; console.log(d.status || "UNKNOWN");')"
+
+          if [ "$status" != "SUCCEEDED" ]; then
+            for _ in $(seq 1 30); do
+              sleep 5
+              poll="$(curl --fail-with-body --silent --show-error --max-time 30 \
+                -H "Authorization: Bearer ${APIFY_TOKEN}" \
+                "https://api.apify.com/v2/actor-builds/${build_id}")"
+              status="$(printf '%s' "$poll" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")).data; console.log(d.status || "UNKNOWN");')"
+              if [ "$status" = "SUCCEEDED" ] || [ "$status" = "FAILED" ] || [ "$status" = "ABORTED" ] || [ "$status" = "TIMED-OUT" ]; then
+                break
+              fi
+            done
+          fi
+
+          echo "Apify build ${build_id} for commit ${GITHUB_SHA} finished with status=${status}"
+          test "$status" = "SUCCEEDED"

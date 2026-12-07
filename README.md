@@ -116,12 +116,12 @@ Configured with `usesStandbyMode: true` in `apps/apify-actor/.actor/actor.json`,
 - Single-run failures invoke `Actor.fail(err.message)` without calling `Actor.exit()`; `Actor.exit()` is called only on success. Invalid inputs, SSRF blocks, and operational fetch errors trigger zero charges.
 - Local offline dev no-op charging requires `PROOFGATE_APIFY_OFFLINE_DEV=1` outside Apify runtime environments.
 
-### Official MCP Registry & Container (`ghcr.io/m1vj/proofgate-mcp`)
+### Official MCP Registry, Container, and Live Endpoints
 
-Published as `io.github.M1Vj/proofgate-mcp` via `server.json` and OCI image `ghcr.io/m1vj/proofgate-mcp:1.0.0` (built from root `Dockerfile` with `io.modelcontextprotocol.server.name` ownership annotation):
+Published as `io.github.M1Vj/proofgate-mcp` (`v1.0.2`) via `server.json`, OCI image `ghcr.io/m1vj/proofgate-mcp:1.0.2` (built from root `Dockerfile` with `io.modelcontextprotocol.server.name` ownership annotation), Cloudflare Workers (`https://proofgate-mcp.bjmabansag22.workers.dev/mcp`), and Apify Store (`m1vj/proofgate-mcp`):
 
 ```bash
-docker run --rm -i ghcr.io/m1vj/proofgate-mcp:1.0.0
+docker run --rm -i ghcr.io/m1vj/proofgate-mcp:1.0.2
 ```
 
 ## Repository Layout

@@ -1,6 +1,6 @@
 {
   "name": "proofgate-mcp",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Deterministic live and offline preflight verification MCP server, REST API, Apify Standby Actor, and CLI emitting SHA-256 hashed proofgate_receipt_v1 evidence receipts.",
   "license": "MIT",
   "author": "Vj Mabansag",

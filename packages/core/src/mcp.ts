@@ -20,7 +20,7 @@ import {
 
 export const PROOFGATE_SERVER_INFO = {
   name: "proofgate-mcp",
-  version: "1.0.0",
+  version: "1.0.2",
 } as const;
 
 export const MCP_PROTOCOL_VERSION = "2025-03-26" as const;
