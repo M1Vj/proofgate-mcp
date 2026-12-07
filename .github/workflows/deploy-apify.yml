@@ -51,18 +51,19 @@ jobs:
           bun run typecheck
           bun test
 
-      - name: Trigger and verify Apify Actor cloud build via REST API
+      - name: Trigger staging build, verify Apify gitCommitId, then promote latest
         if: steps.creds.outputs.configured == 'true'
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
         run: |
           set -euo pipefail
           # Uses direct Apify v2 REST API with zero unpinned CLI package execution.
-          # waitForFinish=60 matches Apify's documented maximum, followed by bounded polling.
+          # Build under non-production tag=staging first so latest never moves until
+          # status=SUCCEEDED, gitCommitId===GITHUB_SHA, and non-empty imageDigest are proven.
           response="$(curl --fail-with-body --silent --show-error --max-time 90 \
             -X POST \
             -H "Authorization: Bearer ${APIFY_TOKEN}" \
-            "https://api.apify.com/v2/acts/${APIFY_ACTOR_SLUG}/builds?version=${APIFY_ACTOR_VERSION}&tag=latest&waitForFinish=60")"
+            "https://api.apify.com/v2/acts/${APIFY_ACTOR_SLUG}/builds?version=${APIFY_ACTOR_VERSION}&tag=staging&waitForFinish=60")"
 
           build_id="$(printf '%s' "$response" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")).data; if (!d || !d.id) process.exit(1); console.log(d.id);')"
           poll="$response"
@@ -84,7 +85,20 @@ jobs:
           built_commit="$(printf '%s' "$poll" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")).data; console.log(d.gitCommitId || "");')"
           image_digest="$(printf '%s' "$poll" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")).data; console.log(d.imageDigest || "");')"
 
-          echo "Apify build=${build_id} status=${status} gitCommitId=${built_commit} expectedCommit=${GITHUB_SHA} imageDigest=${image_digest}"
+          echo "Apify staging build=${build_id} status=${status} gitCommitId=${built_commit} expectedCommit=${GITHUB_SHA} imageDigest=${image_digest}"
           test "$status" = "SUCCEEDED"
           test -n "$built_commit"
+          test -n "$image_digest"
           test "$built_commit" = "$GITHUB_SHA"
+
+          # Promote verified build to latest only after exact SHA and digest checks pass.
+          promote="$(curl --fail-with-body --silent --show-error --max-time 30 \
+            -X PUT \
+            -H "Authorization: Bearer ${APIFY_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "{\"taggedBuilds\":{\"latest\":{\"buildId\":\"${build_id}\"}}}" \
+            "https://api.apify.com/v2/acts/${APIFY_ACTOR_SLUG}")"
+
+          promoted_id="$(printf '%s' "$promote" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")).data; console.log((d && d.taggedBuilds && d.taggedBuilds.latest && d.taggedBuilds.latest.buildId) || "");')"
+          echo "Promoted latest buildId=${promoted_id} (verified gitCommitId=${built_commit}, imageDigest=${image_digest})"
+          test "$promoted_id" = "$build_id"
