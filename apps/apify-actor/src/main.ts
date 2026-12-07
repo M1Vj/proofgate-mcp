@@ -293,10 +293,10 @@ export function createApifyChargeEvent(
         402,
       );
     }
-    if (typeof chargeRes.chargedCount !== "number") {
+    if (typeof chargeRes.chargedCount !== "number" || !Number.isFinite(chargeRes.chargedCount)) {
       throw new ProofGateError(
         "APIFY_CHARGE_UNCONFIRMED",
-        `Apify pay-per-event charge omitted numeric chargedCount for event '${eventName}' (count=${count}).`,
+        `Apify pay-per-event charge omitted finite numeric chargedCount for event '${eventName}' (count=${count}).`,
         402,
       );
     }

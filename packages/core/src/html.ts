@@ -26,11 +26,11 @@ export function decodeHtmlEntities(input: string): string {
     if (lower === "apos" || lower === "#39") return "'";
     if (lower.startsWith("#x")) {
       const code = Number.parseInt(lower.slice(2), 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : full;
     }
     if (lower.startsWith("#")) {
       const code = Number.parseInt(lower.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : full;
     }
     return full;
   });

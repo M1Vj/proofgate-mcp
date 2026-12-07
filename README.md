@@ -111,10 +111,18 @@ x402 v2 protocol flow:
 
 Configured with `usesStandbyMode: true` in `apps/apify-actor/.actor/actor.json`, pinned `apify@3.8.0` in `package.json` / `bun.lock` (installed via `bun install --frozen-lockfile --production` in `apps/apify-actor/Dockerfile`), and exact event prices in `apps/apify-actor/.actor/pay_per_event.json`.
 
-- Mode detection selects Standby mode when `PROOFGATE_ACTOR_MODE=standby`, `APIFY_META_ORIGIN=STANDBY`, or `ACTOR_STANDBY_PORT` / `ACTOR_WEB_SERVER_PORT` is set (unless `PROOFGATE_ACTOR_MODE=single-run`). Port priority: `ACTOR_WEB_SERVER_PORT || ACTOR_STANDBY_PORT || APIFY_CONTAINER_PORT || 4321`.
-- Validates `typeof Actor.charge === "function"` at startup and charges `Actor.charge({ eventName, count: 1 })` only after tool completion, failing closed if the charge result is missing, `eventChargeLimitReached === true`, or `chargedCount < count`.
+- Mode detection checks `PROOFGATE_ACTOR_MODE` (`standby` or `single-run`) first, then `APIFY_META_ORIGIN === "STANDBY"` whenever `APIFY_META_ORIGIN` is set (so Apify Console/API single runs stay in single-run mode even with `ACTOR_WEB_SERVER_PORT` in the container image), falling back to `ACTOR_STANDBY_PORT` or `ACTOR_WEB_SERVER_PORT`. Port priority: `ACTOR_WEB_SERVER_PORT || ACTOR_STANDBY_PORT || APIFY_CONTAINER_PORT || 4321`.
+- Validates `typeof Actor.charge === "function"` at startup and charges `Actor.charge({ eventName, count: 1 })` only after tool completion, failing closed with `402` if the charge result is missing, `chargedCount` is missing/non-finite, or `chargedCount < count` (reporting `APIFY_CHARGE_LIMIT_REACHED` when undercharged at the spending limit, while delivering the paid receipt on the final budget unit when `chargedCount >= count`).
 - Single-run failures invoke `Actor.fail(err.message)` without calling `Actor.exit()`; `Actor.exit()` is called only on success. Invalid inputs, SSRF blocks, and operational fetch errors trigger zero charges.
 - Local offline dev no-op charging requires `PROOFGATE_APIFY_OFFLINE_DEV=1` outside Apify runtime environments.
+
+### Official MCP Registry & Container (`ghcr.io/m1vj/proofgate-mcp`)
+
+Published as `io.github.M1Vj/proofgate-mcp` via `server.json` and OCI image `ghcr.io/m1vj/proofgate-mcp:1.0.0` (built from root `Dockerfile` with `io.modelcontextprotocol.server.name` ownership annotation):
+
+```bash
+docker run --rm -i ghcr.io/m1vj/proofgate-mcp:1.0.0
+```
 
 ## Repository Layout
 
