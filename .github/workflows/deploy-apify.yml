@@ -58,16 +58,18 @@ jobs:
         run: |
           set -euo pipefail
           # Uses direct Apify v2 REST API with zero unpinned CLI package execution.
-          response="$(curl --fail-with-body --silent --show-error --max-time 320 \
+          # waitForFinish=60 matches Apify's documented maximum, followed by bounded polling.
+          response="$(curl --fail-with-body --silent --show-error --max-time 90 \
             -X POST \
             -H "Authorization: Bearer ${APIFY_TOKEN}" \
-            "https://api.apify.com/v2/acts/${APIFY_ACTOR_SLUG}/builds?version=${APIFY_ACTOR_VERSION}&tag=latest&waitForFinish=300")"
+            "https://api.apify.com/v2/acts/${APIFY_ACTOR_SLUG}/builds?version=${APIFY_ACTOR_VERSION}&tag=latest&waitForFinish=60")"
 
           build_id="$(printf '%s' "$response" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")).data; if (!d || !d.id) process.exit(1); console.log(d.id);')"
-          status="$(printf '%s' "$response" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")).data; console.log(d.status || "UNKNOWN");')"
+          poll="$response"
+          status="$(printf '%s' "$poll" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")).data; console.log(d.status || "UNKNOWN");')"
 
           if [ "$status" != "SUCCEEDED" ]; then
-            for _ in $(seq 1 30); do
+            for _ in $(seq 1 36); do
               sleep 5
               poll="$(curl --fail-with-body --silent --show-error --max-time 30 \
                 -H "Authorization: Bearer ${APIFY_TOKEN}" \
@@ -79,5 +81,10 @@ jobs:
             done
           fi
 
-          echo "Apify build ${build_id} for commit ${GITHUB_SHA} finished with status=${status}"
+          built_commit="$(printf '%s' "$poll" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")).data; console.log(d.gitCommitId || "");')"
+          image_digest="$(printf '%s' "$poll" | node -e 'const d = JSON.parse(require("fs").readFileSync(0,"utf8")).data; console.log(d.imageDigest || "");')"
+
+          echo "Apify build=${build_id} status=${status} gitCommitId=${built_commit} expectedCommit=${GITHUB_SHA} imageDigest=${image_digest}"
           test "$status" = "SUCCEEDED"
+          test -n "$built_commit"
+          test "$built_commit" = "$GITHUB_SHA"
