@@ -156,6 +156,7 @@ export function buildDiscoveryManifest(origin: string) {
     endpoints: {
       mcp: `${origin}/mcp`,
       rest: `${origin}/v1/{tool}`,
+      openapi: `${origin}/openapi.json`,
       health: `${origin}/health`,
     },
     pricing: Object.values(PRICING_CATALOG),
@@ -165,6 +166,64 @@ export function buildDiscoveryManifest(origin: string) {
       description: tool.description,
       inputSchema: tool.inputSchema,
     })),
+  };
+}
+
+export function buildOpenApiSpec(origin: string) {
+  const paths: Record<string, unknown> = {
+    "/health": {
+      get: {
+        operationId: "getHealth",
+        summary: "Service health and pricing catalog",
+        responses: {
+          "200": {
+            description: "Service health and pricing metadata",
+            content: { "application/json": { schema: { type: "object" } } },
+          },
+        },
+      },
+    },
+  };
+
+  for (const tool of TOOL_DEFINITIONS) {
+    paths[`/v1/${tool.name}`] = {
+      post: {
+        operationId: tool.name,
+        summary: tool.title,
+        description: tool.description,
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: tool.inputSchema,
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Deterministic proofgate_receipt_v1 JSON verification receipt",
+            content: { "application/json": { schema: { type: "object" } } },
+          },
+          "400": { description: "Invalid input (unbilled)" },
+          "402": { description: "Payment required (x402 v2 or API key)" },
+          "403": { description: "SSRF target blocked (unbilled)" },
+          "502": { description: "Upstream operational fetch failure (unbilled)" },
+        },
+      },
+    };
+  }
+
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "ProofGate MCP Verification API",
+      version: PROOFGATE_SERVER_INFO.version,
+      description:
+        "Deterministic live and offline preflight verification API emitting SHA-256 hashed proofgate_receipt_v1 JSON receipts.",
+      license: { name: "MIT", url: "https://github.com/M1Vj/proofgate-mcp/blob/main/LICENSE" },
+    },
+    servers: [{ url: origin }],
+    paths,
   };
 }
 
@@ -223,6 +282,10 @@ export function createWorkerHandler(options: CreateWorkerHandlerOptions = {}) {
 
       if (request.method === "GET" && path === "/.well-known/mcp.json") {
         return jsonResponse(buildDiscoveryManifest(url.origin));
+      }
+
+      if (request.method === "GET" && path === "/openapi.json") {
+        return jsonResponse(buildOpenApiSpec(url.origin));
       }
 
       // MCP 2025-03-26 Streamable HTTP: GET /mcp is not supported -> 405 Method Not Allowed with Allow: POST
