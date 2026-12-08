@@ -762,11 +762,11 @@ describe("Worker x402 v2 Payment Gate, DoH Precheck & MCP 2025-03-26 Endpoints",
     expect(apiKeyRes.headers.get("WWW-Authenticate")).toContain("Bearer");
     expect(apiKeyRes.headers.get("PAYMENT-REQUIRED")).toBeNull();
 
-    // 4. GET /openapi.json serves a valid OpenAPI 3.1.0 spec covering all 5 tools
+    // 4. GET /openapi.json serves a valid OpenAPI 3.0.2 spec covering all 5 tools (RapidAPI-compatible)
     const oaRes = await mixedWorker.fetch(new Request("https://proofgate.example/openapi.json"), apiKeyEnv);
     expect(oaRes.status).toBe(200);
     const oa = (await oaRes.json()) as { openapi: string; paths: Record<string, unknown> };
-    expect(oa.openapi).toBe("3.1.0");
+    expect(oa.openapi).toBe("3.0.2");
     expect(Object.keys(oa.paths)).toContain("/v1/verify_claim_grounding");
     expect(Object.keys(oa.paths)).toContain("/v1/verify_web_release");
   });

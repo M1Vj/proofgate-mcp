@@ -214,7 +214,7 @@ export function buildOpenApiSpec(origin: string) {
   }
 
   return {
-    openapi: "3.1.0",
+    openapi: "3.0.2",
     info: {
       title: "ProofGate MCP Verification API",
       version: PROOFGATE_SERVER_INFO.version,
