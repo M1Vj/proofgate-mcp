@@ -110,7 +110,7 @@ x402 v2 payment gate environment variables:
 - `PROOFGATE_X402_FACILITATOR_URL`: x402 v2 facilitator base URL
 
 x402 v2 protocol flow:
-1. Unpaid requests receive HTTP `402 Payment Required` with a base64-encoded `PAYMENT-REQUIRED` header and matching JSON body (`{ x402Version: 2, error, resource: { url, description, mimeType }, accepts: [{ scheme: "exact", network, amount, asset, payTo, maxTimeoutSeconds, extra: { name: "USDC", version: "2" } }], extensions: {} }`).
+1. Unpaid requests receive HTTP `402 Payment Required` with a base64-encoded `PAYMENT-REQUIRED` header and matching JSON body (`{ x402Version: 2, error, resource: { url, description, mimeType }, accepts: [{ scheme: "exact", network, amount, asset, payTo, maxTimeoutSeconds, extra: { name: "USD Coin", version: "2" } }], extensions: {} }`).
 2. Clients retry with a base64-encoded `PAYMENT-SIGNATURE` header containing a `PaymentPayload` (`x402Version: 2`, non-null `payload` object, and `accepted` matching the server's `paymentRequirements`). Malformed or mismatched headers are rejected with `402` before contacting the facilitator.
 3. The Worker posts `{ x402Version: 2, paymentPayload, paymentRequirements }` to `${PROOFGATE_X402_FACILITATOR_URL}/verify` and requires `isValid === true` before executing the tool.
 4. Only after the tool succeeds without `InvalidInputError`, `SsrfBlockedError`, or `OperationalFetchError`, the Worker posts `{ x402Version: 2, paymentPayload, paymentRequirements }` to `${PROOFGATE_X402_FACILITATOR_URL}/settle`, requires `success === true` and a non-empty `transaction` string, and returns the base64-encoded `SettleResponse` JSON in the `PAYMENT-RESPONSE` header. Any facilitator failure fails closed with `402`.

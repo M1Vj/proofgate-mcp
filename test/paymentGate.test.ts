@@ -79,8 +79,8 @@ function assertStrictX402V2FacilitatorBody(rawBody: string): {
     }
   }
   const extra = reqs["extra"] as Record<string, unknown> | undefined;
-  if (!extra || extra["name"] !== "USDC" || extra["version"] !== "2") {
-    throw new Error("x402 v2 violation: paymentRequirements.extra must be { name: 'USDC', version: '2' }");
+  if (!extra || extra["name"] !== "USD Coin" || extra["version"] !== "2") {
+    throw new Error("x402 v2 violation: paymentRequirements.extra must be { name: 'USD Coin', version: '2' } on Base mainnet");
   }
   return parsed as unknown as {
     x402Version: number;
@@ -207,7 +207,7 @@ describe("Worker x402 v2 Payment Gate, DoH Precheck & MCP 2025-03-26 Endpoints",
     expect(accept["network"]).toBe("eip155:8453");
     expect(accept["amount"]).toBe("5000");
     expect(accept["payTo"]).toBe("0x1111111111111111111111111111111111111111");
-    expect(accept["extra"]).toEqual({ name: "USDC", version: "2" });
+    expect(accept["extra"]).toEqual({ name: "USD Coin", version: "2" });
     expect("resource" in accept).toBe(false);
     expect("description" in accept).toBe(false);
     expect("mimeType" in accept).toBe(false);

@@ -12,6 +12,7 @@ export interface WorkerEnv {
   PROOFGATE_X402_PAY_TO?: string;
   PROOFGATE_X402_NETWORK?: string;
   PROOFGATE_X402_ASSET?: string;
+  PROOFGATE_X402_ASSET_NAME?: string;
   PROOFGATE_X402_FACILITATOR_URL?: string;
   PROOFGATE_API_KEYS_SHA256?: string;
 }
@@ -124,7 +125,7 @@ export interface X402PaymentRequirement {
   payTo: string;
   maxTimeoutSeconds: number;
   extra: {
-    name: "USDC";
+    name: string;
     version: "2";
   };
 }
@@ -235,6 +236,9 @@ export function buildPaymentRequiredPayload(
   const pricing = PRICING_CATALOG[tool];
   const network = (env.PROOFGATE_X402_NETWORK ?? DEFAULT_X402_NETWORK).trim() || DEFAULT_X402_NETWORK;
   const asset = (env.PROOFGATE_X402_ASSET ?? DEFAULT_BASE_USDC_ASSET).trim() || DEFAULT_BASE_USDC_ASSET;
+  const assetName =
+    (env.PROOFGATE_X402_ASSET_NAME ?? "").trim() ||
+    (network === DEFAULT_X402_NETWORK ? "USD Coin" : "USDC");
   const payTo = (env.PROOFGATE_X402_PAY_TO ?? "").trim();
 
   return {
@@ -254,7 +258,7 @@ export function buildPaymentRequiredPayload(
         payTo,
         maxTimeoutSeconds: 60,
         extra: {
-          name: "USDC",
+          name: assetName,
           version: "2",
         },
       },
@@ -285,19 +289,24 @@ export function build402Response(
   });
 }
 
-function extractPresentedApiKey(headers: Headers): string | null {
+function extractPresentedApiKeys(headers: Headers): string[] {
+  const candidates: string[] = [];
+  const rapid = headers.get("x-rapidapi-proxy-secret");
+  if (rapid && rapid.trim()) {
+    candidates.push(rapid.trim());
+  }
+  const direct = headers.get("x-api-key");
+  if (direct && direct.trim()) {
+    candidates.push(direct.trim());
+  }
   const auth = headers.get("authorization");
   if (auth) {
     const match = /^Bearer\s+(.+)$/i.exec(auth.trim());
     if (match && match[1]?.trim()) {
-      return match[1].trim();
+      candidates.push(match[1].trim());
     }
   }
-  const direct = headers.get("x-api-key");
-  if (direct && direct.trim()) {
-    return direct.trim();
-  }
-  return null;
+  return candidates;
 }
 
 export async function verifyBearerApiKey(presentedKey: string, env: WorkerEnv): Promise<boolean> {
@@ -320,9 +329,15 @@ export async function verifyBearerApiKey(presentedKey: string, env: WorkerEnv): 
 }
 
 export async function hasValidApiKeyHeader(headers: Headers, env: WorkerEnv): Promise<boolean> {
-  const apiKey = extractPresentedApiKey(headers);
-  if (apiKey === null) return false;
-  return verifyBearerApiKey(apiKey, env);
+  const candidates = extractPresentedApiKeys(headers);
+  if (candidates.length === 0) return false;
+  let valid = false;
+  for (const key of candidates) {
+    if (await verifyBearerApiKey(key, env)) {
+      valid = true;
+    }
+  }
+  return valid;
 }
 
 function extractPaymentHeader(headers: Headers): string | null {
@@ -464,11 +479,11 @@ export async function evaluatePaymentGate(
     return { allowed: true, reason: "free_demo_tier" };
   }
 
-  // 1. Check Bearer API Key if enabled
+  // 1. Check Bearer / X-API-Key / X-RapidAPI-Proxy-Secret if enabled
   if (mode === "api_key" || mode === "hybrid") {
-    const apiKey = extractPresentedApiKey(request.headers);
-    if (apiKey !== null) {
-      const ok = await verifyBearerApiKey(apiKey, env);
+    const apiKeys = extractPresentedApiKeys(request.headers);
+    if (apiKeys.length > 0) {
+      const ok = await hasValidApiKeyHeader(request.headers, env);
       if (ok) {
         return { allowed: true, reason: "api_key_verified" };
       }
