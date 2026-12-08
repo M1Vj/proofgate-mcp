@@ -1,8 +1,16 @@
 # ProofGate MCP
 
-Deterministic live and offline preflight verification server, REST API, Apify Standby Pay-Per-Event Actor, and MIT CLI. Every verification run emits a SHA-256 hashed `proofgate_receipt_v1` JSON receipt with explicit `not_tested[]` boundaries and baseline diffing (`new`, `open`, `resolved`).
+[![Glama MCP Server](https://glama.ai/mcp/servers/M1Vj/proofgate-mcp/badges/score.svg)](https://glama.ai/mcp/servers/M1Vj/proofgate-mcp)
+
+Deterministic live and offline preflight verification server, REST API, [Apify Standby Pay-Per-Event Actor](https://apify.com/m1vj/proofgate-mcp), and MIT CLI. Every verification run emits a SHA-256 hashed `proofgate_receipt_v1` JSON receipt with explicit `not_tested[]` boundaries and baseline diffing (`new`, `open`, `resolved`).
 
 Zero LLM calls. Zero Python runtime dependencies. `packages/core` uses Web-standard `fetch` and `crypto.subtle` only, running identically across Cloudflare Workers, Bun, Node 20+, and Docker.
+
+## Try ProofGate MCP Online (Glama & Hosted Endpoints)
+
+- **Glama MCP Server Listing:** [glama.ai/mcp/servers/M1Vj/proofgate-mcp](https://glama.ai/mcp/servers/M1Vj/proofgate-mcp) — browse all 5 tools, inspect the quality and security score, or test the server online using [MCP Inspector](https://glama.ai/mcp/inspector) before installing.
+- **Hosted Apify Standby PPE Actor:** [apify.com/m1vj/proofgate-mcp](https://apify.com/m1vj/proofgate-mcp) — pay-per-event hosted execution (`$0.005–$0.020`/event) with zero billing on invalid inputs, SSRF blocks, or upstream transport outages.
+- **Hosted Streamable HTTP Endpoint:** `https://proofgate-mcp.bjmabansag22.workers.dev/mcp` (`GET /.well-known/mcp.json` for discovery).
 
 ## Receipt Format (`proofgate_receipt_v1`)
 
