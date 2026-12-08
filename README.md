@@ -1,6 +1,7 @@
 # ProofGate MCP
 
 [![Glama MCP Server](https://glama.ai/mcp/servers/M1Vj/proofgate-mcp/badges/score.svg)](https://glama.ai/mcp/servers/M1Vj/proofgate-mcp)
+[![Glama MCP Connector](https://glama.ai/mcp/connectors/io.github.M1Vj/proofgate-mcp/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.M1Vj/proofgate-mcp)
 
 Deterministic live and offline preflight verification server, REST API, [Apify Standby Pay-Per-Event Actor](https://apify.com/m1vj/proofgate-mcp), and MIT CLI. Every verification run emits a SHA-256 hashed `proofgate_receipt_v1` JSON receipt with explicit `not_tested[]` boundaries and baseline diffing (`new`, `open`, `resolved`).
 
