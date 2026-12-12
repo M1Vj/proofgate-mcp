@@ -98,6 +98,7 @@ Exit codes: `0` on `pass`, `1` on `fail` or `partial`, `2` on input, usage, SSRF
 Routes:
 - `GET /` and `GET /health`: service status and pricing catalog
 - `GET /.well-known/mcp.json`: MCP discovery manifest
+- `GET /openapi.json`: OpenAPI 3.0.2 document with the request schema for each `POST /v1/:tool` route. Find its URL in the discovery manifest at `endpoints.openapi`.
 - `POST /mcp`: Streamable HTTP MCP `2025-03-26` JSON-RPC 2.0 server (`initialize`, `ping`, and `tools/list` are always free; notifications without `id` return `202 Accepted` with empty body; JSON-RPC 2.0 batch arrays are supported)
 - `GET /mcp`: returns `405 Method Not Allowed` with `Allow: POST`
 - `POST /v1/:tool`: direct REST endpoint
