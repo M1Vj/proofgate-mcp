@@ -179,11 +179,19 @@ describe("ProofGate CLI & stdio MCP server", () => {
         stderr: "pipe",
       },
     );
+    let stderrBytes = 0;
     const [stdout, exitCode] = await Promise.all([
       new Response(proc.stdout).text(),
       proc.exited,
+      proc.stderr.pipeTo(new WritableStream<Uint8Array>({
+        write(chunk) {
+          stderrBytes = Math.min(1_000_000, stderrBytes + chunk.byteLength);
+        },
+      })),
     ]);
-    expect(exitCode).toBe(0);
+    if (exitCode !== 0) {
+      throw new Error(`CLI subprocess exited ${exitCode} after draining ${stderrBytes} stderr bytes (count capped).`);
+    }
     const receipt = JSON.parse(stdout) as ProofGateReceiptV1;
     expect(receipt.status).toBe("pass");
     expect(await verifyReceiptHash(receipt)).toBe(true);
