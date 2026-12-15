@@ -83,6 +83,56 @@ describe("MCP JSON-RPC 2.0 Core Handler", () => {
     expect(unknown?.error?.code).toBe(-32602);
   });
 
+  test("describes and uses original UTF-16 claim offsets in MCP", async () => {
+    const list = await handleMcpRequest({ jsonrpc: "2.0", id: 20, method: "tools/list" });
+    expect(list?.error).toBeUndefined();
+    const { tools } = list?.result as {
+      tools: Array<{ name: string; inputSchema: Record<string, unknown> }>;
+    };
+    const grounding = tools.find((tool) => tool.name === "verify_claim_grounding");
+    expect(grounding?.inputSchema).toMatchObject({
+      properties: {
+        claims: {
+          items: {
+            required: ["source_id", "verbatim_quote"],
+            properties: {
+              expected_offset: {
+                type: "integer",
+                minimum: 0,
+                description: expect.stringMatching(/zero-based UTF-16.*original source text/),
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const source = "🚀\r\nA\t B";
+    for (const [offset, findings] of [[4, []], [3, ["OFFSET_MISMATCH:unicode"]]] as const) {
+      const call = await handleMcpRequest({
+        jsonrpc: "2.0",
+        id: 21 + offset,
+        method: "tools/call",
+        params: {
+          name: "verify_claim_grounding",
+          arguments: {
+            normalize_whitespace: true,
+            sources: [{ id: "s1", text: source }],
+            claims: [{
+              claim_id: "unicode",
+              source_id: "s1",
+              verbatim_quote: "A B",
+              expected_offset: offset,
+            }],
+          },
+        },
+      });
+      expect(call?.error).toBeUndefined();
+      const { structuredContent } = call?.result as { structuredContent: ProofGateReceiptV1 };
+      expect(structuredContent.findings.map((finding) => finding.id)).toEqual([...findings]);
+    }
+  });
+
   test("canonicalizeJson preserves __proto__ own property verbatim and sorts '10' before '2'", async () => {
     const parsed = JSON.parse('{"__proto__":{"polluted":true},"2":"two","10":"ten","a":1}');
     const canonical = canonicalizeJson(parsed);
