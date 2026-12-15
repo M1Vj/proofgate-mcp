@@ -1,5 +1,7 @@
 # ProofGate MCP
 
+**[Match a quote to its source for free](https://m1vj.github.io/agentic-proof-web/tools/#proofgate)** or [get a receipt in VeriWeb](https://m1vj.github.io/agentic-proof-web/#workbench). For hosted automation, paste the JSON into [ProofGate on Apify](https://apify.com/m1vj/proofgate-mcp). Apify lists $0.005 per grounding check. Confirm the price before starting.
+
 [![Glama MCP Server](https://glama.ai/mcp/servers/M1Vj/proofgate-mcp/badges/score.svg)](https://glama.ai/mcp/servers/M1Vj/proofgate-mcp)
 [![Glama MCP Connector](https://glama.ai/mcp/connectors/io.github.M1Vj/proofgate-mcp/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.M1Vj/proofgate-mcp)
 
