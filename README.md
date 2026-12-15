@@ -72,8 +72,10 @@ All live fetches pass through `packages/core/src/ssrf.ts` plus the runtime-speci
 
 ### Install and Test
 
+For the same toolchain used by CI and Docker, use Bun `1.3.7`.
+
 ```bash
-bun install
+bun install --frozen-lockfile
 bun run typecheck
 bun test
 ```
