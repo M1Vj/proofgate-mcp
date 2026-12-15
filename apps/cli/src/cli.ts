@@ -135,6 +135,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       try {
         const baselineRaw = await io.readFile(baselinePath);
         const baselineParsed = JSON.parse(baselineRaw);
+        if (!Array.isArray(baselineParsed?.findings)) {
+          io.stderr("Error: --baseline JSON must contain a top-level findings array.\n");
+          return 2;
+        }
         parsedArgs["baseline_receipt"] = baselineParsed;
       } catch (error) {
         io.stderr(
