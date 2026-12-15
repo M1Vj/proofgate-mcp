@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { buildOpenApiSpec } from "../apps/worker/src/index.ts";
 import {
   InvalidInputError,
+  handleMcpRequest,
   verifyClaimGrounding,
   verifyReceiptHash,
 } from "../packages/core/src/index.ts";
@@ -133,6 +135,52 @@ describe("verify_claim_grounding", () => {
       "UNKNOWN_SOURCE_ID:bad-src:missing-doc",
     ]);
     expect(await verifyReceiptHash(receipt)).toBe(true);
+  });
+
+  test("documents original UTF-16 offsets in MCP and OpenAPI without requiring them", async () => {
+    const name = "verify_claim_grounding";
+    const response = await handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+    const { tools } = response?.result as { tools: { name: string; inputSchema: unknown }[] };
+    const operation = buildOpenApiSpec("https://discovery.example").paths[`/v1/${name}`] as {
+      post: { requestBody: { content: { "application/json": { schema: unknown } } } };
+    };
+    for (const rawSchema of [
+      tools.find((tool) => tool.name === name)?.inputSchema,
+      operation.post.requestBody.content["application/json"].schema,
+    ]) {
+      const schema = rawSchema as {
+        properties: { claims: { items: {
+          required: string[];
+          properties: { expected_offset: unknown };
+        } } };
+      };
+      const claim = schema.properties.claims.items;
+      expect(claim.required).toEqual(["source_id", "verbatim_quote"]);
+      expect(claim.properties.expected_offset).toEqual({
+        type: "integer",
+        minimum: 0,
+        description:
+          "Zero-based UTF-16 code-unit start index of the quote in the original source text, even when whitespace normalization is enabled.",
+      });
+    }
+  });
+
+  test("matches exact and normalized quotes using the original UTF-16 index", async () => {
+    for (const [normalize_whitespace, verbatim_quote] of [
+      [false, "A\t B"],
+      [true, "A B"],
+    ] as const) {
+      const verify = (expected_offset: number) => verifyClaimGrounding({
+        normalize_whitespace,
+        sources: [{ id: "doc1", text: "🚀\r\nA\t B" }],
+        claims: [{ claim_id: "utf16", source_id: "doc1", verbatim_quote, expected_offset }],
+      });
+      expect((await verify(4)).findings).toEqual([]);
+      for (const wrongOffset of [3, 6]) {
+        expect((await verify(wrongOffset)).findings.map((finding) => finding.id))
+          .toEqual(["OFFSET_MISMATCH:utf16"]);
+      }
+    }
   });
 
   test("produces deterministic receipt_sha256 regardless of input property order", async () => {
