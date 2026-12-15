@@ -61,6 +61,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     return 0;
   }
 
+  if ((command === "verify" || command === "list-tools" || command === "mcp-stdio") &&
+      rest.length === 1 && (rest[0] === "-h" || rest[0] === "--help")) {
+    io.stdout(USAGE_TEXT);
+    return 0;
+  }
+
   if (command === "list-tools") {
     io.stdout(`${JSON.stringify(TOOL_DEFINITIONS, null, 2)}\n`);
     return 0;
