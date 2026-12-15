@@ -45,6 +45,30 @@ Every tool returns a canonical receipt whose `receipt_sha256` is the SHA-256 hex
 
 Pass either `baseline_finding_ids: string[]` or a prior `baseline_receipt` object to populate `diff_vs_baseline` with `{ new, open, resolved }`. When no baseline is supplied, `diff_vs_baseline` is always emitted as `null` so the receipt JSON schema stays consistent.
 
+### Check a saved receipt offline
+
+Save the receipt object itself as `receipt.json` (not an API response wrapper). The example above is a template: its placeholder hashes will not match. From the repository root:
+
+```sh
+bun -e '
+import { verifyReceiptHash } from "./packages/core/src/receipt.ts";
+try {
+  const receipt = await Bun.file("receipt.json").json();
+  if (receipt?.schema_version !== "proofgate_receipt_v1") {
+    throw new Error("unexpected receipt version");
+  }
+  const matches = await verifyReceiptHash(receipt);
+  console.log(matches ? "Receipt hash matches" : "Receipt hash mismatch");
+  process.exitCode = matches ? 0 : 1;
+} catch {
+  console.error("Could not read a proofgate_receipt_v1 JSON receipt");
+  process.exitCode = 2;
+}
+'
+```
+
+This checks the saved JSON against its included digest without calling a tool or accessing the network. A match does not authenticate the issuer, validate the claims, or make the evidence current.
+
 ## Tools and Pricing
 
 | Tool | Apify PPE Event | Unit Price (USD) | Free Demo Cap (Worker) | Hard Bounds |
