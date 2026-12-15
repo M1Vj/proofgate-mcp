@@ -90,22 +90,27 @@ describe("MCP JSON-RPC 2.0 Core Handler", () => {
       tools: Array<{ name: string; inputSchema: Record<string, unknown> }>;
     };
     const grounding = tools.find((tool) => tool.name === "verify_claim_grounding");
-    expect(grounding?.inputSchema).toMatchObject({
+    const schema = grounding?.inputSchema as {
       properties: {
         claims: {
           items: {
-            required: ["source_id", "verbatim_quote"],
+            required: string[];
             properties: {
-              expected_offset: {
-                type: "integer",
-                minimum: 0,
-                description: expect.stringMatching(/zero-based UTF-16.*original source text/),
-              },
-            },
-          },
-        },
-      },
-    });
+              expected_offset: { type: unknown; minimum: unknown; description: unknown };
+            };
+          };
+        };
+      };
+    } | undefined;
+    const claim = schema?.properties.claims.items;
+    const offset = claim?.properties.expected_offset;
+    // Inspect primitives so asymmetric matchers cannot mutate the shared schema.
+    expect(claim?.required.join(",")).toBe("source_id,verbatim_quote");
+    expect(offset?.type).toBe("integer");
+    expect(offset?.minimum).toBe(0);
+    expect(offset?.description).toBe(
+      "Optional zero-based UTF-16 code-unit index of the quote start in the original source text, including when whitespace normalization is enabled.",
+    );
 
     const source = "🚀\r\nA\t B";
     for (const [offset, findings] of [[4, []], [3, ["OFFSET_MISMATCH:unicode"]]] as const) {
