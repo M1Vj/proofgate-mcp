@@ -33,6 +33,8 @@ export interface CliIo {
   resolveHostIps?: ResolveHostIpsFn;
 }
 
+const NO_ARGUMENTS = "Error: this subcommand takes no arguments.\n";
+
 const USAGE_TEXT = `ProofGate MCP CLI v${PROOFGATE_SERVER_INFO.version}
 
 Usage:
@@ -62,6 +64,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
   }
 
   if (command === "list-tools") {
+    if (rest.length > 0) {
+      io.stderr(NO_ARGUMENTS);
+      return 2;
+    }
     io.stdout(`${JSON.stringify(TOOL_DEFINITIONS, null, 2)}\n`);
     return 0;
   }
@@ -163,6 +169,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
   }
 
   if (command === "mcp-stdio") {
+    if (rest.length > 0) {
+      io.stderr(NO_ARGUMENTS);
+      return 2;
+    }
     return runMcpStdio(io);
   }
 
