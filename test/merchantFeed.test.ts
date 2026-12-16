@@ -120,7 +120,7 @@ describe("verify_merchant_feed", () => {
       await verifyMerchantFeed({ tsv_content: repairedTsv, timestamp_utc: timestamp, baseline_receipt: comparable }),
       await verifyMerchantFeed({ tsv_content: repairedTsv, timestamp_utc: timestamp, baseline_receipt: ambiguous, baseline_finding_ids: [priceId] }),
       await verifyMerchantFeed({ tsv_content: repairedTsv, timestamp_utc: timestamp, baseline_receipt: ambiguous, baseline_finding_ids: [] }),
-    ];
+    ] as const;
     for (const receipt of receipts) {
       expect(receipt.findings.map(({ id }) => id)).toEqual([priceId]);
       expect(receipt.summary).toContain("2 product row(s)");
