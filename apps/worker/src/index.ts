@@ -207,6 +207,7 @@ export function buildOpenApiSpec(origin: string) {
           "400": { description: "Invalid input (unbilled)" },
           "402": { description: "Payment required (x402 v2 or API key)" },
           "403": { description: "SSRF target blocked (unbilled)" },
+          "500": { description: "Internal server error" },
           "502": { description: "Upstream operational fetch failure (unbilled)" },
         },
       },

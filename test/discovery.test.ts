@@ -31,6 +31,7 @@ test("discovery links to an OpenAPI POST with the exact input schema for every t
     paths: Record<string, {
       post?: {
         operationId: string;
+        responses: Record<string, { description: string }>;
         requestBody: { required: boolean; content: { "application/json": { schema: unknown } } };
       };
     }>;
@@ -46,6 +47,7 @@ test("discovery links to an OpenAPI POST with the exact input schema for every t
     expect(tool?.inputSchema).toEqual(inputSchema);
     const post = spec.paths[`/v1/${name}`]?.post;
     expect(post?.operationId).toBe(name);
+    expect(post?.responses?.["500"]).toEqual({ description: "Internal server error" });
     expect(post?.requestBody.required).toBe(true);
     expect(post?.requestBody.content["application/json"].schema).toEqual(inputSchema);
   }
