@@ -45,6 +45,15 @@ function parseTsvRows(rawText: string): string[][] {
           field += '"';
           i += 2;
         } else {
+          if (rows[0]?.[row.length]?.trim() === "price") {
+            let suffix = i + 1;
+            while (suffix < text.length && !/[\t\r\n]/u.test(text[suffix]!) && /\s/u.test(text[suffix]!)) {
+              suffix++;
+            }
+            if (suffix < text.length && !/[\t\r\n]/u.test(text[suffix]!)) {
+              throw new InvalidInputError("Unexpected text after a quoted TSV price field");
+            }
+          }
           inQuotes = false;
           i++;
         }
