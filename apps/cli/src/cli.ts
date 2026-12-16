@@ -79,6 +79,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       return 2;
     }
 
+    const flags = new Set(["--input", "--json", "--baseline", "--pretty"]);
     let inputPath: string | null = null;
     let inlineJson: string | null = null;
     let baselinePath: string | null = null;
@@ -88,7 +89,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       const arg = rest[i]!;
       if (arg === "--input") {
         inputPath = rest[++i] ?? null;
-        if (!inputPath) {
+        if (!inputPath || flags.has(inputPath)) {
           io.stderr("Error: --input requires a file path.\n");
           return 2;
         }
@@ -100,7 +101,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         }
       } else if (arg === "--baseline") {
         baselinePath = rest[++i] ?? null;
-        if (!baselinePath) {
+        if (!baselinePath || flags.has(baselinePath)) {
           io.stderr("Error: --baseline requires a receipt JSON file path.\n");
           return 2;
         }

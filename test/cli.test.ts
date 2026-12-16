@@ -105,6 +105,58 @@ describe("ProofGate CLI & stdio MCP server", () => {
     expect(batch[1]!.result?.tools?.length).toBe(5);
   });
 
+  test("does not consume a recognized option as an omitted file operand", async () => {
+    const input = JSON.stringify({
+      sources: [{ id: "s1", text: "Fictional quote" }],
+      claims: [{ claim_id: "c1", source_id: "s1", verbatim_quote: "Fictional" }],
+    });
+    function fixture(content: string) {
+      const reads: string[] = [];
+      let stdout = "";
+      let stderr = "";
+      let fetches = 0;
+      return {
+        io: {
+          stdout: (text: string) => { stdout += text; },
+          stderr: (text: string) => { stderr += text; },
+          readFile: async (file: string) => { reads.push(file); return content; },
+          fetchImpl: async () => {
+            fetches += 1;
+            throw new Error("Unexpected network request");
+          },
+        },
+        result: () => ({ reads, stdout, stderr, fetches }),
+      };
+    }
+    const literal = fixture(input);
+    expect(await runCli(["verify", "claim-grounding", "--input", "./--pretty"], literal.io)).toBe(0);
+    expect(literal.result().reads).toEqual(["./--pretty"]);
+    expect(literal.result().fetches).toBe(0);
+    const baseline = literal.result().stdout;
+
+    for (const [flags, content, reason] of [
+      [["--input", "--pretty"], input, "--input requires a file path"],
+      [["--input", "--json", input], input, "--input requires a file path"],
+      [["--json", input, "--baseline", "--pretty"], baseline, "--baseline requires a receipt JSON file path"],
+    ] as const) {
+      const attempt = fixture(content);
+      expect(await runCli(["verify", "claim-grounding", ...flags], attempt.io)).toBe(2);
+      const { reads, stdout, stderr, fetches } = attempt.result();
+      expect(reads).toEqual([]);
+      expect(stdout).toBe("");
+      expect(fetches).toBe(0);
+      expect(stderr).toContain(reason);
+    }
+
+    const literalBaseline = fixture(baseline);
+    expect(await runCli(
+      ["verify", "claim-grounding", "--json", input, "--baseline", "./--pretty", "--pretty"],
+      literalBaseline.io,
+    )).toBe(0);
+    expect(literalBaseline.result().reads).toEqual(["./--pretty"]);
+    expect(literalBaseline.result().fetches).toBe(0);
+  });
+
   test("executes real CLI subprocess cleanly", async () => {
     const proc = Bun.spawn(
       [
@@ -127,11 +179,19 @@ describe("ProofGate CLI & stdio MCP server", () => {
         stderr: "pipe",
       },
     );
+    let stderrBytes = 0;
     const [stdout, exitCode] = await Promise.all([
       new Response(proc.stdout).text(),
       proc.exited,
+      proc.stderr.pipeTo(new WritableStream<Uint8Array>({
+        write(chunk) {
+          stderrBytes = Math.min(1_000_000, stderrBytes + chunk.byteLength);
+        },
+      })),
     ]);
-    expect(exitCode).toBe(0);
+    if (exitCode !== 0) {
+      throw new Error(`CLI subprocess exited ${exitCode} after draining ${stderrBytes} stderr bytes (count capped).`);
+    }
     const receipt = JSON.parse(stdout) as ProofGateReceiptV1;
     expect(receipt.status).toBe("pass");
     expect(await verifyReceiptHash(receipt)).toBe(true);
