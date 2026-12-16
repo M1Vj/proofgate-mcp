@@ -5,6 +5,7 @@
   "description": "Deterministic live and offline verification MCP server emitting SHA-256 hashed proofgate_receipt_v1 JSON evidence receipts with explicit not_tested boundaries and baseline diffing.",
   "version": "1.0",
   "usesStandbyMode": true,
+  "readme": "./README.md",
   "input": "./input_schema.json",
   "output": "./output_schema.json",
   "dockerfile": "../Dockerfile"
