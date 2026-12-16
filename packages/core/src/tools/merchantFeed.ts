@@ -23,6 +23,14 @@ const REQUIRED_COLUMNS = [
   "price",
 ] as const;
 
+function hasAmbiguousBaselineReceipt(input: VerifyMerchantFeedInput): boolean {
+  if (Array.isArray(input.baseline_finding_ids)) return false;
+  const baseline = input.baseline_receipt?.findings;
+  return Array.isArray(baseline) && baseline.some((finding) =>
+    REQUIRED_COLUMNS.some((column) => finding?.id === `DUPLICATE_REQUIRED_HEADER:${column}`),
+  );
+}
+
 const AVAILABILITY_VALUES = new Set(["in_stock", "out_of_stock", "preorder", "backorder"]);
 const CONDITION_VALUES = new Set(["new", "refurbished", "used"]);
 const PRICE_RE = /^\d+(?:\.\d+)? [A-Z]{3}$/;
@@ -404,6 +412,14 @@ export async function verifyMerchantFeed(
     }
   }
 
+  const useLastComparableReceipt = !ambiguousHeader && hasAmbiguousBaselineReceipt(input);
+  if (useLastComparableReceipt) {
+    notTested.push({
+      item: "Baseline comparison",
+      reason: "The baseline skipped row checks because a required header was repeated. Use the last comparable receipt.",
+    });
+  }
+
   const errorCount = findings.filter((f) => f.severity === "error").length;
   const summary =
     errorCount === 0
@@ -421,6 +437,6 @@ export async function verifyMerchantFeed(
     summary,
     findings,
     notTested,
-    baselineInput: ambiguousHeader ? { timestamp_utc: input.timestamp_utc } : input,
+    baselineInput: ambiguousHeader || useLastComparableReceipt ? { timestamp_utc: input.timestamp_utc } : input,
   });
 }
