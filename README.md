@@ -88,7 +88,7 @@ bun apps/cli/src/cli.ts verify claim-grounding \
 
 ```
 
-Compare two offline runs of the same verifier. This example uses Bash and a temporary receipt. The second command intentionally exits `1` and prints a receipt with `FABRICATED_QUOTE:c1` in `diff_vs_baseline.new`.
+From the checkout root, compare two offline runs of the same verifier in Bash. The first command writes its output to a temporary receipt. The second command intentionally exits `1` and prints a receipt with `FABRICATED_QUOTE:c1` in `diff_vs_baseline.new`.
 
 ```bash
 (
