@@ -113,6 +113,8 @@ x402 v2 payment gate environment variables:
 - `PROOFGATE_X402_ASSET`: ERC-20 asset contract address (default Base USDC `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`)
 - `PROOFGATE_X402_FACILITATOR_URL`: x402 v2 facilitator base URL
 
+For REST requests outside the free demo bounds, `api_key` mode returns `401 Unauthorized` with a `WWW-Authenticate: Bearer` challenge if the API key is missing or invalid. This is not an x402 payment challenge: it does not include `PAYMENT-REQUIRED`.
+
 x402 v2 protocol flow:
 1. Unpaid requests receive HTTP `402 Payment Required` with a base64-encoded `PAYMENT-REQUIRED` header and matching JSON body (`{ x402Version: 2, error, resource: { url, description, mimeType }, accepts: [{ scheme: "exact", network, amount, asset, payTo, maxTimeoutSeconds, extra: { name: "USD Coin", version: "2" } }], extensions: {} }`).
 2. Clients retry with a base64-encoded `PAYMENT-SIGNATURE` header containing a `PaymentPayload` (`x402Version: 2`, non-null `payload` object, and `accepted` matching the server's `paymentRequirements`). Malformed or mismatched headers are rejected with `402` before contacting the facilitator.
