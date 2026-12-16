@@ -77,6 +77,10 @@ function parseTsvRows(rawText: string): string[][] {
     }
   }
 
+  if (inQuotes) {
+    throw new InvalidInputError("TSV feed ends inside a quoted field");
+  }
+
   if (field.length > 0 || row.length > 0) {
     row.push(field);
     if (row.some((cell) => cell !== "")) {
