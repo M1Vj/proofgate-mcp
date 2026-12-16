@@ -161,9 +161,24 @@ export async function verifyMerchantFeed(
 
   const findings: ProofGateFinding[] = [];
   const notTested: NotTestedItem[] = [];
-  const headerSet = new Set(header);
+  const headerSet = new Set<string>();
+  const repeatedHeaders = new Set<string>();
+  for (const name of header) {
+    if (headerSet.has(name)) repeatedHeaders.add(name);
+    headerSet.add(name);
+  }
+  const ambiguousHeader = REQUIRED_COLUMNS.some((col) => repeatedHeaders.has(col));
 
   for (const col of REQUIRED_COLUMNS) {
+    if (repeatedHeaders.has(col)) {
+      findings.push({
+        id: `DUPLICATE_REQUIRED_HEADER:${col}`,
+        severity: "error",
+        locator: "header",
+        message: `Required Google Merchant header column '${col}' is repeated.`,
+        remediation: `Keep exactly one '${col}' column in the TSV header row.`,
+      });
+    }
     if (!headerSet.has(col)) {
       findings.push({
         id: `MISSING_REQUIRED_HEADER:${col}`,
@@ -203,6 +218,8 @@ export async function verifyMerchantFeed(
         remediation: "Ensure every TSV row has the exact same tab-separated column count as the header.",
       });
     }
+
+    if (ambiguousHeader) continue;
 
     const record: Record<string, string> = {};
     for (let c = 0; c < header.length; c++) {
@@ -313,7 +330,7 @@ export async function verifyMerchantFeed(
 
   // Optional bounded HEAD checks
   let checkedHeadCount = 0;
-  if (sampleHeadChecks > 0) {
+  if (!ambiguousHeader && sampleHeadChecks > 0) {
     const sample = candidateLinks.slice(0, sampleHeadChecks);
     for (const url of sample) {
       checkedHeadCount++;
@@ -362,15 +379,30 @@ export async function verifyMerchantFeed(
     {
       item: "Live product URL and image accessibility",
       reason:
-        checkedHeadCount > 0
-          ? `Issued HEAD checks for ${checkedHeadCount} unique product link(s); ${uncheckedLinks} remaining link(s) and all image_link URLs were not fetched.`
-          : "sample_head_checks was 0; no live product or image URL was fetched.",
+        ambiguousHeader
+          ? `A required header is repeated; skipped ${sampleHeadChecks} requested product HEAD check(s). No live product or image URL was checked.`
+          : checkedHeadCount > 0
+            ? `Issued HEAD checks for ${checkedHeadCount} unique product link(s); ${uncheckedLinks} remaining link(s) and all image_link URLs were not fetched.`
+            : "sample_head_checks was 0; no live product or image URL was fetched.",
     },
     {
       item: "Image dimensions, landing-page price agreement, and Merchant Center policy approval",
       reason: "Static TSV preflight does not inspect image bytes, scrape storefront prices, or access Google Merchant Center account state.",
     },
   );
+
+  if (ambiguousHeader) {
+    notTested.push({
+      item: "Product row values",
+      reason: "A required header is repeated, so row values are ambiguous. Row-width checks still ran.",
+    });
+    if (input.baseline_finding_ids !== undefined || input.baseline_receipt !== undefined) {
+      notTested.push({
+        item: "Baseline comparison",
+        reason: "Row checks were skipped; compare recovery against the last comparable receipt.",
+      });
+    }
+  }
 
   const errorCount = findings.filter((f) => f.severity === "error").length;
   const summary =
@@ -389,6 +421,6 @@ export async function verifyMerchantFeed(
     summary,
     findings,
     notTested,
-    baselineInput: input,
+    baselineInput: ambiguousHeader ? { timestamp_utc: input.timestamp_utc } : input,
   });
 }
