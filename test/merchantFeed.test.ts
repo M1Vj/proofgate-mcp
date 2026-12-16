@@ -78,6 +78,31 @@ describe("verify_merchant_feed", () => {
     expect(await verifyReceiptHash(restored)).toBe(true);
   });
 
+  test("does not join text outside a closing quote in a scalar price", async () => {
+    for (const price of ['"49"9.99 USD', '"49" 9.99 USD', '"49.99 USD"  x']) {
+      await expect(verifyMerchantFeed({
+        tsv_content: HEALTHY_TSV.replace("49.99 USD", price),
+      })).rejects.toThrow("Unexpected text after a quoted TSV price field");
+    }
+
+    for (const price of ['"49.99 USD"', '"49.99 USD"  ', '"49.99 USD"\u00A0']) {
+      const receipt = await verifyMerchantFeed({
+        tsv_content: HEALTHY_TSV.replace("49.99 USD", price),
+      });
+      expect(receipt.status).toBe("pass");
+      expect(receipt.findings).toEqual([]);
+    }
+
+    const tsv = HEALTHY_TSV.split("\n").slice(0, 2).join("\n");
+    await expect(verifyMerchantFeed({
+      tsv_content: tsv.replace("49.99 USD", '"49.99 USD""'),
+    })).rejects.toThrow("TSV feed ends inside a quoted field");
+    const escapedAtEnd = await verifyMerchantFeed({
+      tsv_content: tsv.replace("49.99 USD", '"49.99 USD"""'),
+    });
+    expect(escapedAtEnd.findings.map(({ id }) => id)).toEqual(["INVALID_PRICE:row-2"]);
+  });
+
   test("supports live feed_url and bounded sample_head_checks, enforcing 5,000-row and 10-HEAD caps", async () => {
     const fetchImpl: FetchLike = async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
