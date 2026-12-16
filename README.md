@@ -86,9 +86,24 @@ bun apps/cli/src/cli.ts verify claim-grounding \
   --json '{"sources":[{"id":"s1","text":"The median latency is 42ms."}],"claims":[{"claim_id":"c1","source_id":"s1","verbatim_quote":"42ms","expected_offset":22}]}' \
   --pretty
 
-# Diff against a previous receipt
-bun apps/cli/src/cli.ts verify email-auth --input current.json --baseline prior-receipt.json
+```
 
+From the checkout root, compare two offline runs of the same verifier in Bash. The first command writes its output to a temporary receipt. The second command intentionally exits `1` and prints a receipt with `FABRICATED_QUOTE:c1` in `diff_vs_baseline.new`.
+
+```bash
+(
+  baseline=$(mktemp) || exit
+  trap 'rm -f -- "$baseline"' EXIT
+  bun apps/cli/src/cli.ts verify claim-grounding \
+    --json '{"sources":[{"id":"s1","text":"The median latency is 42ms."}],"claims":[{"claim_id":"c1","source_id":"s1","verbatim_quote":"42ms"}]}' \
+    --pretty > "$baseline" || exit
+  bun apps/cli/src/cli.ts verify claim-grounding \
+    --json '{"sources":[{"id":"s1","text":"The median latency is 42ms."}],"claims":[{"claim_id":"c1","source_id":"s1","verbatim_quote":"43ms"}]}' \
+    --baseline "$baseline" --pretty
+)
+```
+
+```bash
 # Run as a stdio MCP server (JSON-RPC 2.0 single requests, notifications, and batch arrays)
 bun apps/cli/src/cli.ts mcp-stdio
 ```
