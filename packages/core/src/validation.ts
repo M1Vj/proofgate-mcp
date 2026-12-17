@@ -144,11 +144,17 @@ export function validateEmailAuthInput(args: unknown): void {
     if (!Array.isArray(selectors)) {
       throw new InvalidInputError("dkim_selectors must be an array of strings");
     }
+    const seen = new Set<string>();
     for (let i = 0; i < selectors.length; i++) {
       const sel = selectors[i];
       if (typeof sel !== "string" || !SELECTOR_RE.test(sel.trim())) {
         throw new InvalidInputError(`Invalid DKIM selector syntax at dkim_selectors[${i}]: '${String(sel ?? "")}'`);
       }
+      const normalized = sel.trim().toLowerCase();
+      if (seen.has(normalized)) {
+        throw new InvalidInputError(`Duplicate DKIM selector at dkim_selectors[${i}]`);
+      }
+      seen.add(normalized);
     }
   }
 
