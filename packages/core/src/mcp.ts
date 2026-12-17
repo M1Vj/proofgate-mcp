@@ -168,7 +168,11 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
       type: "object",
       additionalProperties: false,
       properties: {
-        url: { type: "string", description: "Public http/https URL to fetch and verify." },
+        url: {
+          type: "string",
+          description:
+            "Public HTTP(S) page URL. Fetches the page if html is omitted and provides the origin for enabled policy checks without inline content.",
+        },
         html: {
           type: "string",
           description:
@@ -184,12 +188,12 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
         check_robots_txt: {
           type: "boolean",
           default: false,
-          description: "Enable the robots.txt check. With a URL, fetches the file if inline content is not supplied.",
+          description: "Enable the robots.txt check. With a URL, fetches the file if inline content is omitted.",
         },
         check_llms_txt: {
           type: "boolean",
           default: false,
-          description: "Enable the llms.txt check. With a URL, fetches the file if inline content is not supplied.",
+          description: "Enable the llms.txt check. With a URL, fetches the file if inline content is omitted.",
         },
         robots_txt_content: { type: "string" },
         llms_txt_content: { type: "string" },

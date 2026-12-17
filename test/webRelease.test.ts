@@ -39,9 +39,9 @@ describe("verify_web_release", () => {
       resolveHostIps: async () => ["93.184.216.34"],
       fetchImpl: async (input: string | URL | Request) => {
         const url = new URL(input instanceof Request ? input.url : input);
-        fetched.push(url.pathname);
-        if (url.pathname === "/robots.txt") return new Response(robots);
-        if (url.pathname === "/llms.txt") return new Response(llms);
+        fetched.push(url.href);
+        if (url.href === "https://launch.example/robots.txt") return new Response(robots);
+        if (url.href === "https://launch.example/llms.txt") return new Response(llms);
         throw new Error("Unexpected page or network path in inline fixture");
       },
     };
@@ -61,11 +61,11 @@ describe("verify_web_release", () => {
 
     const robotsOnly = await verifyWebRelease({ ...base, llms_txt_content: llms }, options);
     expect(robotsOnly.status).toBe("pass");
-    expect(fetched.splice(0)).toEqual(["/robots.txt"]);
+    expect(fetched.splice(0)).toEqual(["https://launch.example/robots.txt"]);
 
     const llmsOnly = await verifyWebRelease({ ...base, robots_txt_content: robots }, options);
     expect(llmsOnly.status).toBe("pass");
-    expect(fetched.splice(0)).toEqual(["/llms.txt"]);
+    expect(fetched.splice(0)).toEqual(["https://launch.example/llms.txt"]);
   });
 
   test("Healthy -> Targeted Fault -> Restored with form contract, robots.txt, and llms.txt", async () => {
