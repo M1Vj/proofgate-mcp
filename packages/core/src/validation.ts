@@ -172,8 +172,17 @@ export function validateEmailAuthInput(args: unknown): void {
     if (snap["dkim"] !== undefined) {
       validateStringArrayMap(snap["dkim"], "snapshot.dkim");
     }
-    if (snap["spf_includes"] !== undefined) {
-      validateStringArrayMap(snap["spf_includes"], "snapshot.spf_includes");
+    const spfIncludes = snap["spf_includes"];
+    if (spfIncludes !== undefined) {
+      validateStringArrayMap(spfIncludes, "snapshot.spf_includes");
+      const includeDomains = new Set<string>();
+      for (const key of Object.keys(spfIncludes as Record<string, unknown>)) {
+        const normalized = key.toLowerCase().replace(/\.$/, "");
+        if (includeDomains.has(normalized)) {
+          throw new InvalidInputError("snapshot.spf_includes contains duplicate normalized domain keys");
+        }
+        includeDomains.add(normalized);
+      }
     }
   }
 }
