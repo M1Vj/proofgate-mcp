@@ -170,6 +170,32 @@ export function buildDiscoveryManifest(origin: string) {
 }
 
 export function buildOpenApiSpec(origin: string) {
+  const str = { type: "string" };
+  const strings = { type: "array", items: str };
+  const digest = { ...str, pattern: "^[a-f0-9]{64}$" };
+  const object = (properties: Record<string, unknown>) => ({
+    type: "object", required: Object.keys(properties), properties,
+  });
+  const receiptSchema = object({
+    schema_version: { ...str, enum: ["proofgate_receipt_v1"] },
+    tool: { ...str, enum: TOOL_DEFINITIONS.map(({ name }) => name) },
+    timestamp_utc: str,
+    target_hash: digest,
+    status: { ...str, enum: ["pass", "fail", "partial"] },
+    summary: str,
+    findings: {
+      type: "array",
+      items: object({
+        id: str, severity: { ...str, enum: ["error", "warning", "info"] },
+        locator: str, message: str, remediation: str,
+      }),
+    },
+    diff_vs_baseline: {
+      ...object({ new: strings, open: strings, resolved: strings }), nullable: true,
+    },
+    not_tested: { type: "array", items: object({ item: str, reason: str }) },
+    receipt_sha256: digest,
+  });
   const paths: Record<string, unknown> = {
     "/health": {
       get: {
@@ -201,8 +227,8 @@ export function buildOpenApiSpec(origin: string) {
         },
         responses: {
           "200": {
-            description: "Deterministic proofgate_receipt_v1 JSON verification receipt",
-            content: { "application/json": { schema: { type: "object" } } },
+            description: "Completed verification receipt; its verdict can be pass, fail, or partial",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ProofGateReceiptV1" } } },
           },
           "400": { description: "Invalid input (unbilled)" },
           "402": { description: "Payment required (x402 v2 or API key)" },
@@ -224,6 +250,7 @@ export function buildOpenApiSpec(origin: string) {
     },
     servers: [{ url: origin }],
     paths,
+    components: { schemas: { ProofGateReceiptV1: receiptSchema } },
   };
 }
 
