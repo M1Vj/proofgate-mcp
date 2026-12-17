@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  InvalidInputError,
   OperationalFetchError,
   verifyEmailAuth,
   verifyReceiptHash,
@@ -23,6 +24,48 @@ function makeMockDohFetch(zones: Record<string, string[]>): FetchLike {
 }
 
 describe("verify_email_auth", () => {
+  test("rejects duplicate offline DKIM selector keys in either property order", async () => {
+    const record = "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A";
+    let requests = 0;
+    const fetchImpl: FetchLike = async () => {
+      requests++;
+      throw new Error("Offline snapshots must not fetch");
+    };
+    const input = {
+      domain: "snapshot.example",
+      dkim_selectors: ["keyone"],
+      timestamp_utc: "2026-01-01T00:00:00.000Z",
+    };
+    const duplicates: Record<string, string[]>[] = [
+      { KeyOne: [record], KEYONE: [] },
+      { KEYONE: [], KeyOne: [record] },
+      { keyone: [], KeyOne: [record] },
+      { KeyOne: [record], keyone: [] },
+    ];
+    for (const dkim of duplicates) {
+      try {
+        await verifyEmailAuth({ ...input, snapshot: { dkim } }, { fetchImpl });
+        expect.unreachable("Expected duplicate DKIM keys to be rejected");
+      } catch (error) {
+        expect(error).toBeInstanceOf(InvalidInputError);
+        expect((error as Error).message).toBe("snapshot.dkim contains duplicate case-insensitive selector keys");
+      }
+    }
+
+    const snapshot = { spf: ["v=spf1 -all"], dmarc: ["v=DMARC1; p=reject; rua=mailto:dmarc@snapshot.example"] };
+    const mixed = await verifyEmailAuth({
+      ...input, snapshot: { ...snapshot, dkim: { KeyOne: [record], Another: [] } },
+    }, { fetchImpl });
+    const lower = await verifyEmailAuth({
+      ...input, snapshot: { ...snapshot, dkim: { keyone: [record], another: [] } },
+    }, { fetchImpl });
+    expect(mixed.findings.some((finding) => finding.id === "DKIM_SELECTOR_MISSING:keyone")).toBe(false);
+    expect(mixed.findings).toEqual(lower.findings);
+    expect(await verifyReceiptHash(mixed)).toBe(true);
+    expect(await verifyReceiptHash(lower)).toBe(true);
+    expect(requests).toBe(0);
+  });
+
   test("Healthy -> Targeted Fault -> Restored in offline snapshot mode", async () => {
     // 1. Healthy
     const healthy = await verifyEmailAuth({
