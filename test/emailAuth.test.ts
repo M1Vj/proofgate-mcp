@@ -103,6 +103,35 @@ describe("verify_email_auth", () => {
     expect(await verifyReceiptHash(restored)).toBe(true);
   });
 
+  test("rejects duplicate requested DKIM selectors without changing unique selector spelling", async () => {
+    let requests = 0;
+    const fetchImpl: FetchLike = async () => {
+      requests++;
+      throw new Error("Offline snapshots must not fetch");
+    };
+    const run = (dkim_selectors: string[]) => verifyEmailAuth({
+      domain: "selectors.example",
+      timestamp_utc: "2026-01-01T00:00:00.000Z",
+      dkim_selectors,
+      snapshot: {},
+    }, { fetchImpl });
+
+    for (const selectors of [
+      ["keyone", "keyone"],
+      ["keyone", " keyone "],
+      ["KeyOne", "keyone"],
+      ["keyone", "KEYONE"],
+    ]) {
+      await expect(run(selectors)).rejects.toThrow("Duplicate DKIM selector at dkim_selectors[1]");
+    }
+
+    const receipt = await run([" KeyOne ", "Other"]);
+    expect(receipt.findings.filter((finding) => finding.id.startsWith("DKIM_SELECTOR_MISSING:"))
+      .map((finding) => finding.id)).toEqual(["DKIM_SELECTOR_MISSING:KeyOne", "DKIM_SELECTOR_MISSING:Other"]);
+    expect(await verifyReceiptHash(receipt)).toBe(true);
+    expect(requests).toBe(0);
+  });
+
   test("detects RFC 7208 >10 DNS lookup limit, SPF include cycles, and works over live DoH", async () => {
     const fetchImpl = makeMockDohFetch({
       "cycle.example": ["v=spf1 include:b.example a mx ptr a:one.example a:two.example a:three.example a:four.example a:five.example a:six.example -all"],
