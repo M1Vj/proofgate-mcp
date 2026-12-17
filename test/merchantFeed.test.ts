@@ -104,6 +104,14 @@ describe("verify_merchant_feed", () => {
         `sku-${i}\tItem ${i}\tDesc\thttps://store.example/p/${i}\thttps://cdn.store.example/${i}.jpg\tin_stock\t10.00 USD`,
       );
     }
+    const atCap = hugeLines.slice(0, -1).join("\n");
+    const blank = await verifyMerchantFeed({ tsv_content: atCap + "\n\n", sample_head_checks: 0 });
+    expect(blank.status).toBe("pass");
+    expect(blank.summary).toContain("across 5000 product row(s)");
+    await expect(
+      verifyMerchantFeed({ tsv_content: atCap + "\n" + "\t".repeat(6) + "\n", sample_head_checks: 0 }),
+    ).rejects.toThrow("Merchant feed exceeds maximum cap of 5000 rows (received 5001)");
+
     await expect(verifyMerchantFeed({ tsv_content: hugeLines.join("\n") })).rejects.toThrow(
       InputValidationError,
     );
@@ -134,5 +142,43 @@ describe("verify_merchant_feed", () => {
       expect(error).toBeInstanceOf(SsrfBlockedError);
       expect((error as SsrfBlockedError).statusCode).toBe(403);
     }
+  });
+
+  test("reports missing values in a tab-delimited empty final product record", async () => {
+    const oneProduct = HEALTHY_TSV.split("\n").slice(0, 2).join("\n");
+    const expected = HEADER.split("\t")
+      .map((column) => "MISSING_REQUIRED_VALUE:row-3:" + column)
+      .sort();
+    for (const suffix of ["", "\n"]) {
+      const receipt = await verifyMerchantFeed({
+        tsv_content: oneProduct + "\n" + "\t".repeat(6) + suffix,
+        sample_head_checks: 0,
+      });
+      expect(receipt.status).toBe("fail");
+      expect(receipt.summary).toContain("across 2 product row(s)");
+      expect(receipt.findings.map(({ id }) => id)).toEqual(expected);
+    }
+  });
+
+  test("checks width of a short delimited empty record but ignores blank lines", async () => {
+    const lines = HEALTHY_TSV.split("\n").slice(0, 2);
+    const blank = await verifyMerchantFeed({
+      tsv_content: ["\t".repeat(6), ...lines, "", ""].join("\n"),
+      sample_head_checks: 0,
+    });
+    expect(blank.status).toBe("pass");
+    expect(blank.summary).toContain("across 1 product row(s)");
+    expect(blank.findings).toEqual([]);
+
+    const short = await verifyMerchantFeed({
+      tsv_content: [...lines, "\t", ""].join("\n"),
+      sample_head_checks: 0,
+    });
+    expect(short.status).toBe("fail");
+    expect(short.summary).toContain("across 2 product row(s)");
+    expect(short.findings.map(({ id }) => id)).toEqual([
+      "FIELD_COUNT_MISMATCH:row-3",
+      ...HEADER.split("\t").map((column) => "MISSING_REQUIRED_VALUE:row-3:" + column),
+    ].sort());
   });
 });
