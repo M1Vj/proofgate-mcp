@@ -223,7 +223,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
             properties: {
               url: { type: "string" },
               html: { type: "string" },
-              status: { type: "integer" },
+              status: { type: "integer", minimum: 100, maximum: 599 },
               headers: {
                 type: "object",
                 additionalProperties: { type: "string" },
