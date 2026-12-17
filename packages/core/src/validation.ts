@@ -169,8 +169,17 @@ export function validateEmailAuthInput(args: unknown): void {
     if (snap["dmarc"] !== undefined && (!Array.isArray(snap["dmarc"]) || !snap["dmarc"].every((r) => typeof r === "string"))) {
       throw new InvalidInputError("snapshot.dmarc must be an array of strings");
     }
-    if (snap["dkim"] !== undefined) {
-      validateStringArrayMap(snap["dkim"], "snapshot.dkim");
+    const dkim = snap["dkim"];
+    if (dkim !== undefined) {
+      validateStringArrayMap(dkim, "snapshot.dkim");
+      const selectors = new Set<string>();
+      for (const key of Object.keys(dkim as Record<string, unknown>)) {
+        const normalized = key.toLowerCase();
+        if (selectors.has(normalized)) {
+          throw new InvalidInputError("snapshot.dkim contains duplicate case-insensitive selector keys");
+        }
+        selectors.add(normalized);
+      }
     }
     if (snap["spf_includes"] !== undefined) {
       validateStringArrayMap(snap["spf_includes"], "snapshot.spf_includes");
