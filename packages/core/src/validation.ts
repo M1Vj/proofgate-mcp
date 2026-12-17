@@ -94,11 +94,16 @@ export function validateClaimGroundingInput(args: unknown): void {
   if (!Array.isArray(sources)) {
     throw new InvalidInputError("sources must be an array of { id, text } objects");
   }
+  const sourceIds = new Set<string>();
   for (let i = 0; i < sources.length; i++) {
     const src = sources[i];
     if (!isPlainObject(src) || typeof src["id"] !== "string" || !src["id"].trim() || typeof src["text"] !== "string") {
       throw new InvalidInputError(`sources[${i}] must contain a non-empty string id and string text`);
     }
+    if (sourceIds.has(src["id"])) {
+      throw new InvalidInputError(`sources[${i}].id duplicates an earlier source ID`);
+    }
+    sourceIds.add(src["id"]);
   }
 
   const claims = args["claims"];

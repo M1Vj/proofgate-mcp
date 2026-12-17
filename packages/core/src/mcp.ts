@@ -83,6 +83,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
       properties: {
         sources: {
           type: "array",
+          description: "Source IDs must be unique and are matched exactly, including case and whitespace.",
           items: {
             type: "object",
             required: ["id", "text"],
