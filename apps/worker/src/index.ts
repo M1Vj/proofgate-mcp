@@ -195,7 +195,15 @@ export function buildOpenApiSpec(origin: string) {
           required: true,
           content: {
             "application/json": {
-              schema: tool.inputSchema,
+              schema: tool.name === "verify_hreflang_live"
+                ? {
+                    ...tool.inputSchema,
+                    oneOf: ["urls", "pages"].map((key) => ({
+                      required: [key],
+                      properties: { [key]: { minItems: 1 } },
+                    })),
+                  }
+                : tool.inputSchema,
             },
           },
         },
