@@ -188,9 +188,10 @@ export async function verifyClaimGrounding(
   }
 
   const totalClaims = input.claims.length;
+  const matchMode = normalizeWhitespace ? "with whitespace normalization" : "verbatim";
   const summary =
     findings.length === 0
-      ? `All ${verifiedCount}/${totalClaims} claim quotes verified verbatim against supplied sources.`
+      ? `All ${verifiedCount}/${totalClaims} claim quotes verified ${matchMode} against supplied sources.`
       : `${verifiedCount}/${totalClaims} claims verified; ${findings.length} grounding finding(s) detected.`;
 
   return buildReceipt({

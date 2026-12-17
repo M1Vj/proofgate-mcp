@@ -135,6 +135,28 @@ describe("verify_claim_grounding", () => {
     expect(await verifyReceiptHash(receipt)).toBe(true);
   });
 
+  test("distinguishes normalized quote verification from exact matching in the summary", async () => {
+    const sources = [{ id: "fixture", text: "Fixture: red\t \numbrella." }];
+    const claim = { claim_id: "color", source_id: "fixture", verbatim_quote: "red umbrella", expected_offset: 9 };
+
+    const normalized = await verifyClaimGrounding({ sources, claims: [claim], normalize_whitespace: true });
+    expect(normalized.status).toBe("pass");
+    expect(normalized.findings).toEqual([]);
+    expect(normalized.summary).toBe("All 1/1 claim quotes verified with whitespace normalization against supplied sources.");
+    expect(await verifyReceiptHash(normalized)).toBe(true);
+
+    const notExact = await verifyClaimGrounding({ sources, claims: [claim] });
+    expect(notExact.status).toBe("fail");
+    expect(notExact.findings.map(({ id }) => id)).toEqual(["FABRICATED_QUOTE:color"]);
+
+    const exact = await verifyClaimGrounding({
+      sources,
+      claims: [{ ...claim, verbatim_quote: "red\t \numbrella" }],
+    });
+    expect(exact.status).toBe("pass");
+    expect(exact.summary).toBe("All 1/1 claim quotes verified verbatim against supplied sources.");
+  });
+
   test("produces deterministic receipt_sha256 regardless of input property order", async () => {
     const r1 = await verifyClaimGrounding({
       timestamp_utc: "2026-12-07T00:00:00.000Z",
