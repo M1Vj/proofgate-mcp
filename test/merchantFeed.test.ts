@@ -104,6 +104,14 @@ describe("verify_merchant_feed", () => {
         `sku-${i}\tItem ${i}\tDesc\thttps://store.example/p/${i}\thttps://cdn.store.example/${i}.jpg\tin_stock\t10.00 USD`,
       );
     }
+    const atCap = hugeLines.slice(0, -1).join("\n");
+    const blank = await verifyMerchantFeed({ tsv_content: atCap + "\n\n", sample_head_checks: 0 });
+    expect(blank.status).toBe("pass");
+    expect(blank.summary).toContain("across 5000 product row(s)");
+    await expect(
+      verifyMerchantFeed({ tsv_content: atCap + "\n" + "\t".repeat(6) + "\n", sample_head_checks: 0 }),
+    ).rejects.toThrow("Merchant feed exceeds maximum cap of 5000 rows (received 5001)");
+
     await expect(verifyMerchantFeed({ tsv_content: hugeLines.join("\n") })).rejects.toThrow(
       InputValidationError,
     );
