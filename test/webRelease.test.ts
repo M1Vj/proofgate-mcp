@@ -33,10 +33,14 @@ describe("verify_web_release", () => {
 
   test("inline HTML only fetches enabled policy files whose content is missing", async () => {
     const fetched: string[] = [];
+    const resolved: string[] = [];
     const robots = "User-agent: *\nAllow: /\n";
     const llms = "# Launch Docs\n";
     const options = {
-      resolveHostIps: async () => ["93.184.216.34"],
+      resolveHostIps: async (hostname: string) => {
+        resolved.push(hostname);
+        return ["93.184.216.34"];
+      },
       fetchImpl: async (input: string | URL | Request) => {
         const url = new URL(input instanceof Request ? input.url : input);
         fetched.push(url.href);
@@ -58,14 +62,28 @@ describe("verify_web_release", () => {
     }, options);
     expect(offline.status).toBe("pass");
     expect(fetched.splice(0)).toEqual([]);
+    expect(resolved.splice(0)).toEqual([]);
+
+    const withoutUrl = await verifyWebRelease({
+      html: HEALTHY_HTML, headers: HEALTHY_HEADERS,
+      check_robots_txt: true, check_llms_txt: true,
+    }, options);
+    expect(withoutUrl.status).toBe("pass");
+    expect(withoutUrl.not_tested.map(({ item }) => item)).toEqual(
+      expect.arrayContaining(["robots.txt check", "llms.txt check"]),
+    );
+    expect(fetched.splice(0)).toEqual([]);
+    expect(resolved.splice(0)).toEqual([]);
 
     const robotsOnly = await verifyWebRelease({ ...base, llms_txt_content: llms }, options);
     expect(robotsOnly.status).toBe("pass");
     expect(fetched.splice(0)).toEqual(["https://launch.example/robots.txt"]);
+    expect(resolved.splice(0)).toEqual(["launch.example"]);
 
     const llmsOnly = await verifyWebRelease({ ...base, robots_txt_content: robots }, options);
     expect(llmsOnly.status).toBe("pass");
     expect(fetched.splice(0)).toEqual(["https://launch.example/llms.txt"]);
+    expect(resolved.splice(0)).toEqual(["launch.example"]);
   });
 
   test("Healthy -> Targeted Fault -> Restored with form contract, robots.txt, and llms.txt", async () => {

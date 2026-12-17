@@ -176,7 +176,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
         html: {
           type: "string",
           description:
-            "HTML to verify instead of fetching the page. For no network requests, omit url or supply inline content for every enabled robots.txt or llms.txt check.",
+            "HTML to verify instead of fetching the page. For no network requests, omit url or supply inline content for every enabled robots.txt or llms.txt check. Without a URL or inline policy content, that policy check is reported as not tested.",
         },
         status_code: { type: "integer", description: "HTTP status code for offline verification (default 200)." },
         headers: {

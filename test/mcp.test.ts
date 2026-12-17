@@ -57,7 +57,7 @@ describe("MCP JSON-RPC 2.0 Core Handler", () => {
     for (const name of ["robots", "llms"]) {
       const property = properties?.[`check_${name}_txt`];
       expect(property?.default).toBe(false);
-      expect(property?.description).toContain(`fetches the file if inline content is not supplied`);
+      expect(property?.description).toContain("With a URL, fetches the file if inline content is omitted");
     }
 
     // 4. tools/call
