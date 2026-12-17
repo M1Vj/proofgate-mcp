@@ -169,7 +169,11 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
       additionalProperties: false,
       properties: {
         url: { type: "string", description: "Public http/https URL to fetch and verify." },
-        html: { type: "string", description: "Offline HTML payload to verify without network requests." },
+        html: {
+          type: "string",
+          description:
+            "HTML to verify instead of fetching the page. For no network requests, omit url or supply inline content for every enabled robots.txt or llms.txt check.",
+        },
         status_code: { type: "integer", description: "HTTP status code for offline verification (default 200)." },
         headers: {
           type: "object",
@@ -177,8 +181,16 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           description: "HTTP response headers for offline verification.",
         },
         expected_canonical: { type: "string" },
-        check_robots_txt: { type: "boolean", default: false },
-        check_llms_txt: { type: "boolean", default: false },
+        check_robots_txt: {
+          type: "boolean",
+          default: false,
+          description: "Enable the robots.txt check. With a URL, fetches the file if inline content is not supplied.",
+        },
+        check_llms_txt: {
+          type: "boolean",
+          default: false,
+          description: "Enable the llms.txt check. With a URL, fetches the file if inline content is not supplied.",
+        },
         robots_txt_content: { type: "string" },
         llms_txt_content: { type: "string" },
         form_contract: {
