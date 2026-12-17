@@ -254,4 +254,44 @@ describe("verify_email_auth", () => {
     expect(partialOffline.status).toBe("partial");
     expect(partialOffline.not_tested.some((n) => n.item === "Unresolved nested SPF includes")).toBe(true);
   });
+
+  test("rejects equivalent offline SPF include keys regardless of property order", async () => {
+    const records = ["v=spf1 ip4:203.0.113.10 -all"];
+    const duplicates: Record<string, string[]>[] = [
+      { "SPF.EXAMPLE.": records, "spf.example": [] },
+      { "spf.example": [], "SPF.EXAMPLE.": records },
+      { "SPF.EXAMPLE": records, "spf.example": [] },
+      { "spf.example.": records, "spf.example": [] },
+    ];
+    let requests = 0;
+    const fetchImpl: FetchLike = async () => {
+      requests++;
+      throw new Error("Offline snapshots must not fetch");
+    };
+    const snapshot = {
+      spf: ["v=spf1 include:SPF.Example. -all"],
+      dmarc: ["v=DMARC1; p=reject; rua=mailto:dmarc@snapshot.example"],
+    };
+    const run = (spf_includes: Record<string, string[]>) => verifyEmailAuth({
+      domain: "snapshot.example",
+      timestamp_utc: "2026-01-01T00:00:00.000Z",
+      snapshot: { ...snapshot, spf_includes },
+    }, { fetchImpl });
+
+    for (const duplicate of duplicates) {
+      await expect(run(duplicate)).rejects.toThrow("snapshot.spf_includes contains duplicate normalized domain keys");
+    }
+    const uniqueMaps: Record<string, string[]>[] = [
+      { "SPF.EXAMPLE.": records },
+      { "spf.example": records },
+      { "SPF.EXAMPLE.": records, "_other.example": [] },
+    ];
+    for (const unique of uniqueMaps) {
+      const receipt = await run(unique);
+      expect(receipt.status).toBe("pass");
+      expect(receipt.findings).toEqual([]);
+      expect(await verifyReceiptHash(receipt)).toBe(true);
+    }
+    expect(requests).toBe(0);
+  });
 });
