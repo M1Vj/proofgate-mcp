@@ -30,6 +30,62 @@ const HEALTHY_HEADERS = {
 };
 
 describe("verify_web_release", () => {
+
+  test("inline HTML only fetches enabled policy files whose content is missing", async () => {
+    const fetched: string[] = [];
+    const resolved: string[] = [];
+    const robots = "User-agent: *\nAllow: /\n";
+    const llms = "# Launch Docs\n";
+    const options = {
+      resolveHostIps: async (hostname: string) => {
+        resolved.push(hostname);
+        return ["93.184.216.34"];
+      },
+      fetchImpl: async (input: string | URL | Request) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        fetched.push(url.href);
+        if (url.href === "https://launch.example/robots.txt") return new Response(robots);
+        if (url.href === "https://launch.example/llms.txt") return new Response(llms);
+        throw new Error("Unexpected page or network path in inline fixture");
+      },
+    };
+    const base = {
+      url: "https://launch.example/contact",
+      html: HEALTHY_HTML,
+      headers: HEALTHY_HEADERS,
+      check_robots_txt: true,
+      check_llms_txt: true,
+    };
+
+    const offline = await verifyWebRelease({
+      ...base, robots_txt_content: robots, llms_txt_content: llms,
+    }, options);
+    expect(offline.status).toBe("pass");
+    expect(fetched.splice(0)).toEqual([]);
+    expect(resolved.splice(0)).toEqual([]);
+
+    const withoutUrl = await verifyWebRelease({
+      html: HEALTHY_HTML, headers: HEALTHY_HEADERS,
+      check_robots_txt: true, check_llms_txt: true,
+    }, options);
+    expect(withoutUrl.status).toBe("pass");
+    expect(withoutUrl.not_tested.map(({ item }) => item)).toEqual(
+      expect.arrayContaining(["robots.txt check", "llms.txt check"]),
+    );
+    expect(fetched.splice(0)).toEqual([]);
+    expect(resolved.splice(0)).toEqual([]);
+
+    const robotsOnly = await verifyWebRelease({ ...base, llms_txt_content: llms }, options);
+    expect(robotsOnly.status).toBe("pass");
+    expect(fetched.splice(0)).toEqual(["https://launch.example/robots.txt"]);
+    expect(resolved.splice(0)).toEqual(["launch.example"]);
+
+    const llmsOnly = await verifyWebRelease({ ...base, robots_txt_content: robots }, options);
+    expect(llmsOnly.status).toBe("pass");
+    expect(fetched.splice(0)).toEqual(["https://launch.example/llms.txt"]);
+    expect(resolved.splice(0)).toEqual(["launch.example"]);
+  });
+
   test("Healthy -> Targeted Fault -> Restored with form contract, robots.txt, and llms.txt", async () => {
     const formContract = {
       form_id: "contact-form",

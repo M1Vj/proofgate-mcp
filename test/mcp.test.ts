@@ -48,6 +48,18 @@ describe("MCP JSON-RPC 2.0 Core Handler", () => {
       expect(tool.inputSchema["type"]).toBe("object");
     }
 
+    const webRelease = tools.find((tool) => tool.name === "verify_web_release");
+    const properties = webRelease?.inputSchema["properties"] as Record<
+      string, { description?: string; default?: boolean }
+    > | undefined;
+    expect(properties?.["html"]?.description).toContain("instead of fetching the page");
+    expect(properties?.["html"]?.description).toContain("omit url or supply inline content");
+    for (const name of ["robots", "llms"]) {
+      const property = properties?.[`check_${name}_txt`];
+      expect(property?.default).toBe(false);
+      expect(property?.description).toContain("With a URL, fetches the file if inline content is omitted");
+    }
+
     // 4. tools/call
     const call = await handleMcpRequest({
       jsonrpc: "2.0",

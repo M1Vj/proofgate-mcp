@@ -168,8 +168,16 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
       type: "object",
       additionalProperties: false,
       properties: {
-        url: { type: "string", description: "Public http/https URL to fetch and verify." },
-        html: { type: "string", description: "Offline HTML payload to verify without network requests." },
+        url: {
+          type: "string",
+          description:
+            "Public HTTP(S) page URL. Fetches the page if html is omitted and provides the origin for enabled policy checks without inline content.",
+        },
+        html: {
+          type: "string",
+          description:
+            "HTML to verify instead of fetching the page. For no network requests, omit url or supply inline content for every enabled robots.txt or llms.txt check. Without a URL or inline policy content, that policy check is reported as not tested.",
+        },
         status_code: { type: "integer", description: "HTTP status code for offline verification (default 200)." },
         headers: {
           type: "object",
@@ -177,8 +185,16 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           description: "HTTP response headers for offline verification.",
         },
         expected_canonical: { type: "string" },
-        check_robots_txt: { type: "boolean", default: false },
-        check_llms_txt: { type: "boolean", default: false },
+        check_robots_txt: {
+          type: "boolean",
+          default: false,
+          description: "Enable the robots.txt check. With a URL, fetches the file if inline content is omitted.",
+        },
+        check_llms_txt: {
+          type: "boolean",
+          default: false,
+          description: "Enable the llms.txt check. With a URL, fetches the file if inline content is omitted.",
+        },
         robots_txt_content: { type: "string" },
         llms_txt_content: { type: "string" },
         form_contract: {
