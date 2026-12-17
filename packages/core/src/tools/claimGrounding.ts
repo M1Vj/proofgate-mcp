@@ -72,6 +72,17 @@ const NOT_TESTED: NotTestedItem[] = [
   },
 ];
 
+function unknownSourceFindingId(claimKey: string, sourceId: string): string {
+  if (!claimKey.includes(":") && !sourceId.includes(":")) {
+    return `UNKNOWN_SOURCE_ID:${claimKey}:${sourceId}`;
+  }
+
+  // Every legacy ID has another colon after the family. The encoded JSON
+  // tuple cannot contain a raw colon, so it cannot collide with a legacy ID.
+  const tuple = encodeURIComponent(JSON.stringify([claimKey, sourceId]));
+  return `UNKNOWN_SOURCE_ID:v2.${tuple}`;
+}
+
 export async function verifyClaimGrounding(
   input: VerifyClaimGroundingInput,
 ): Promise<ProofGateReceiptV1> {
@@ -110,7 +121,7 @@ export async function verifyClaimGrounding(
 
     if (!sourceMap.has(claim.source_id)) {
       findings.push({
-        id: `UNKNOWN_SOURCE_ID:${claimKey}:${claim.source_id}`,
+        id: unknownSourceFindingId(claimKey, claim.source_id),
         severity: "error",
         locator,
         message: `Claim '${claimKey}' references unknown source_id '${claim.source_id}'.`,
