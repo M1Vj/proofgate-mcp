@@ -203,7 +203,15 @@ export async function verifyClaimGrounding(
     },
     summary,
     findings,
-    notTested: NOT_TESTED,
+    notTested: normalizeWhitespace
+      ? [
+          {
+            ...NOT_TESTED[0]!,
+            reason: "Only quote text and source offsets are checked with whitespace normalization; semantic equivalence is not evaluated.",
+          },
+          ...NOT_TESTED.slice(1),
+        ]
+      : NOT_TESTED,
     baselineInput: input,
   });
 }
