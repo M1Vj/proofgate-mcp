@@ -129,7 +129,7 @@ Routes:
 - `GET /` and `GET /health`: service status and pricing catalog
 - `GET /.well-known/mcp.json`: MCP discovery manifest
 - `GET /openapi.json`: OpenAPI 3.0.2 document with the request schema for each `POST /v1/:tool` route. Find its URL in the discovery manifest at `endpoints.openapi`.
-- `POST /mcp`: Streamable HTTP MCP `2025-03-26` JSON-RPC 2.0 server (`initialize`, `ping`, and `tools/list` are always free; notifications without `id` return `202 Accepted` with empty body; JSON-RPC 2.0 batch arrays are supported)
+- `POST /mcp`: Streamable HTTP MCP `2025-03-26` JSON-RPC 2.0 server (`initialize`, `ping`, and `tools/list` are always free). An accepted standalone notification or notification-only batch returns `202 Accepted` with an empty body. An accepted mixed request/notification batch returns `200 OK` with replies only for its requests.
 - `GET /mcp`: returns `405 Method Not Allowed` with `Allow: POST`
 - `POST /v1/:tool`: direct REST endpoint
 
