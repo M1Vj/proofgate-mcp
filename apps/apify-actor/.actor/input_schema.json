@@ -15,14 +15,31 @@
         "verify_hreflang_live",
         "verify_merchant_feed"
       ],
-      "default": "verify_claim_grounding"
+      "default": "verify_claim_grounding",
+      "example": "verify_claim_grounding"
     },
     "arguments": {
       "title": "Tool Arguments",
       "type": "object",
       "description": "JSON argument payload matching the selected tool's schema.",
       "editor": "json",
-      "default": {}
+      "default": {},
+      "example": {
+        "sources": [
+          {
+            "id": "s1",
+            "text": "The median latency is 42ms."
+          }
+        ],
+        "claims": [
+          {
+            "claim_id": "c1",
+            "source_id": "s1",
+            "verbatim_quote": "42ms",
+            "expected_offset": 22
+          }
+        ]
+      }
     }
   },
   "required": ["tool", "arguments"]

@@ -70,7 +70,7 @@ function parseTsvRows(rawText: string): string[][] {
     } else if (ch === "\r" || ch === "\n") {
       row.push(field);
       field = "";
-      if (row.some((cell) => cell !== "")) {
+      if (row.some((cell) => cell !== "") || (rows.length > 0 && row.length > 1)) {
         rows.push(row);
       }
       row = [];
@@ -85,9 +85,13 @@ function parseTsvRows(rawText: string): string[][] {
     }
   }
 
+  if (inQuotes) {
+    throw new InvalidInputError("TSV feed ends inside a quoted field");
+  }
+
   if (field.length > 0 || row.length > 0) {
     row.push(field);
-    if (row.some((cell) => cell !== "")) {
+    if (row.some((cell) => cell !== "") || (rows.length > 0 && row.length > 1)) {
       rows.push(row);
     }
   }
