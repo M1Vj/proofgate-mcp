@@ -43,6 +43,7 @@ function parseTsvRows(rawText: string): string[][] {
   const text = rawText.startsWith("\uFEFF") ? rawText.slice(1) : rawText;
   const rows: string[][] = [];
   let row: string[] = [];
+  const priceColumns = new Set<number>();
   let field = "";
   let inQuotes = false;
   let i = 0;
@@ -55,6 +56,18 @@ function parseTsvRows(rawText: string): string[][] {
           field += '"';
           i += 2;
         } else {
+          if (priceColumns.has(row.length)) {
+            let suffix = i + 1;
+            while (suffix < text.length && !/[\t\r\n]/u.test(text[suffix]!) && /\s/u.test(text[suffix]!)) {
+              suffix++;
+            }
+            if (suffix < text.length && !/[\t\r\n]/u.test(text[suffix]!)) {
+              throw new InvalidInputError("Unexpected text after a quoted TSV price field");
+            }
+            inQuotes = false;
+            i = suffix;
+            continue;
+          }
           inQuotes = false;
           i++;
         }
@@ -73,6 +86,11 @@ function parseTsvRows(rawText: string): string[][] {
       row.push(field);
       field = "";
       if (row.some((cell) => cell !== "") || (rows.length > 0 && row.length > 1)) {
+        if (rows.length === 0) {
+          for (const [column, header] of row.entries()) {
+            if (header.trim() === "price") priceColumns.add(column);
+          }
+        }
         rows.push(row);
       }
       row = [];

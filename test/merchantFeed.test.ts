@@ -78,6 +78,58 @@ describe("verify_merchant_feed", () => {
     expect(await verifyReceiptHash(restored)).toBe(true);
   });
 
+  test("does not join text outside a closing quote in a scalar price", async () => {
+    for (const price of ['"49"9.99 USD', '"49" 9.99 USD', '"49.99 USD"  x', '""49.99 USD']) {
+      try {
+        await verifyMerchantFeed({
+          tsv_content: HEALTHY_TSV.replace("49.99 USD", price),
+        });
+        expect.unreachable(`Expected malformed quoted price ${price} to be rejected`);
+      } catch (error) {
+        expect(error).toBeInstanceOf(InvalidInputError);
+        expect((error as Error).message).toBe("Unexpected text after a quoted TSV price field");
+      }
+    }
+
+    for (const price of ['"49.99 USD"', '"49.99 USD"  ', '"49.99 USD"\u00A0']) {
+      const receipt = await verifyMerchantFeed({
+        tsv_content: HEALTHY_TSV.replace("49.99 USD", price),
+      });
+      expect(receipt.status).toBe("pass");
+      expect(receipt.findings).toEqual([]);
+    }
+
+    const nonFinalHeader = 'id\ttitle\tdescription\t" price "\tlink\timage_link\tavailability';
+    const nonFinalBad = [
+      nonFinalHeader,
+      'sku-1\tCanvas Backpack\tDurable pack\t"49"9.99 USD\thttps://store.example/p/sku-1\thttps://cdn.store.example/sku-1.jpg\tin_stock',
+    ].join("\r\n");
+    await expect(verifyMerchantFeed({ tsv_content: nonFinalBad })).rejects.toThrow(
+      InvalidInputError,
+    );
+    const nonFinalGood = [
+      nonFinalHeader,
+      'sku-1\tCanvas Backpack\tDurable pack\t"49.99 USD"  \thttps://store.example/p/sku-1\thttps://cdn.store.example/sku-1.jpg\tin_stock',
+    ].join("\r\n");
+    const nonFinalReceipt = await verifyMerchantFeed({ tsv_content: nonFinalGood });
+    expect(nonFinalReceipt.status).toBe("pass");
+    expect(nonFinalReceipt.findings).toEqual([]);
+
+    const crlfPadded = HEALTHY_TSV.replace("49.99 USD", '"49.99 USD"  ').replaceAll("\n", "\r\n");
+    const crlfReceipt = await verifyMerchantFeed({ tsv_content: crlfPadded });
+    expect(crlfReceipt.status).toBe("pass");
+    expect(crlfReceipt.findings).toEqual([]);
+
+    const tsv = HEALTHY_TSV.split("\n").slice(0, 2).join("\n");
+    await expect(verifyMerchantFeed({
+      tsv_content: tsv.replace("49.99 USD", '"49.99 USD""'),
+    })).rejects.toThrow("TSV feed ends inside a quoted field");
+    const escapedAtEnd = await verifyMerchantFeed({
+      tsv_content: tsv.replace("49.99 USD", '"49.99 USD"""'),
+    });
+    expect(escapedAtEnd.findings.map(({ id }) => id)).toEqual(["INVALID_PRICE:row-2"]);
+  });
+
   test("rejects a repeated required header without comparing or checking ambiguous values", async () => {
     const timestamp = "2026-03-01T08:00:00.000Z";
     const structuralRows = HEALTHY_TSV.split("\n");
