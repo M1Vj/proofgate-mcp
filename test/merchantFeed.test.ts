@@ -135,6 +135,7 @@ describe("verify_merchant_feed", () => {
       await verifyMerchantFeed({ tsv_content: repairedTsv, timestamp_utc: timestamp, baseline_receipt: comparable }),
       await verifyMerchantFeed({ tsv_content: repairedTsv, timestamp_utc: timestamp, baseline_receipt: ambiguous, baseline_finding_ids: [priceId] }),
       await verifyMerchantFeed({ tsv_content: repairedTsv, timestamp_utc: timestamp, baseline_receipt: ambiguous, baseline_finding_ids: [] }),
+      await verifyMerchantFeed({ tsv_content: repairedTsv, timestamp_utc: timestamp, baseline_finding_ids: ["DUPLICATE_REQUIRED_HEADER:price"] }),
     ] as const;
     for (const receipt of receipts) {
       expect(receipt.findings.map(({ id }) => id)).toEqual([priceId]);
@@ -142,11 +143,13 @@ describe("verify_merchant_feed", () => {
       expect(receipt.timestamp_utc).toBe(timestamp);
       expect(await verifyReceiptHash(receipt)).toBe(true);
     }
-    expect(receipts[0].diff_vs_baseline).toBeNull();
-    expect(receipts[0].not_tested).toContainEqual({
-      item: "Baseline comparison",
-      reason: "The baseline skipped row checks because a required header was repeated. Use the last comparable receipt.",
-    });
+    for (const receipt of [receipts[0], receipts[4]]) {
+      expect(receipt.diff_vs_baseline).toBeNull();
+      expect(receipt.not_tested).toContainEqual({
+        item: "Baseline comparison",
+        reason: "The baseline skipped row checks because a required header was repeated. Use the last comparable receipt.",
+      });
+    }
     for (const receipt of receipts.slice(1, 3)) {
       expect(receipt.diff_vs_baseline).toEqual({ new: [], open: [priceId], resolved: [] });
     }

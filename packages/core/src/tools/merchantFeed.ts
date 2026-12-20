@@ -1,4 +1,4 @@
-import { buildReceipt } from "../receipt.ts";
+import { buildReceipt, extractBaselineFindingIds } from "../receipt.ts";
 import { safeFetch, validatePublicUrl } from "../ssrf.ts";
 import { validateMerchantFeedInput } from "../validation.ts";
 import {
@@ -23,11 +23,13 @@ const REQUIRED_COLUMNS = [
   "price",
 ] as const;
 
-function hasAmbiguousBaselineReceipt(input: VerifyMerchantFeedInput): boolean {
-  if (Array.isArray(input.baseline_finding_ids)) return false;
-  const baseline = input.baseline_receipt?.findings;
-  return Array.isArray(baseline) && baseline.some((finding) =>
-    REQUIRED_COLUMNS.some((column) => finding?.id === `DUPLICATE_REQUIRED_HEADER:${column}`),
+function hasAmbiguousBaseline(input: VerifyMerchantFeedInput): boolean {
+  const baselineIds = extractBaselineFindingIds(input);
+  return (
+    baselineIds !== undefined &&
+    baselineIds.some((id) =>
+      REQUIRED_COLUMNS.some((column) => id === `DUPLICATE_REQUIRED_HEADER:${column}`),
+    )
   );
 }
 
@@ -408,7 +410,7 @@ export async function verifyMerchantFeed(
       item: "Product row values",
       reason: "A required header is repeated, so row values are ambiguous. Row-width checks still ran.",
     });
-    if (input.baseline_finding_ids !== undefined || input.baseline_receipt !== undefined) {
+    if (extractBaselineFindingIds(input) !== undefined) {
       notTested.push({
         item: "Baseline comparison",
         reason: "Row checks were skipped; compare recovery against the last comparable receipt.",
@@ -416,7 +418,7 @@ export async function verifyMerchantFeed(
     }
   }
 
-  const useLastComparableReceipt = !ambiguousHeader && hasAmbiguousBaselineReceipt(input);
+  const useLastComparableReceipt = !ambiguousHeader && hasAmbiguousBaseline(input);
   if (useLastComparableReceipt) {
     notTested.push({
       item: "Baseline comparison",
