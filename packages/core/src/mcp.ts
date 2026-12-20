@@ -102,7 +102,12 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
               claim_id: { type: "string" },
               source_id: { type: "string" },
               verbatim_quote: { type: "string" },
-              expected_offset: { type: "integer", minimum: 0 },
+              expected_offset: {
+                type: "integer",
+                minimum: 0,
+                description:
+                  "Optional zero-based UTF-16 code-unit index of the quote start in the original source text, including when whitespace normalization is enabled.",
+              },
             },
           },
         },
