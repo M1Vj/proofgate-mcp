@@ -283,4 +283,30 @@ describe("ProofGate CLI & stdio MCP server", () => {
     expect(lines[0].result.serverInfo.name).toBe("proofgate-mcp");
     expect(lines[1].result.tools.length).toBe(5);
   });
+
+  test("prints help without starting a CLI subcommand", async () => {
+    const finiteStdin = new TextEncoder().encode(
+      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }) + "\n",
+    );
+    for (const command of ["verify", "list-tools", "mcp-stdio"]) {
+      for (const flag of ["-h", "--help"]) {
+        const proc = Bun.spawn(["bun", "apps/cli/src/cli.ts", command, flag], {
+          cwd: REPO_ROOT,
+          stdin: finiteStdin,
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [stdout, stderr, exitCode] = await Promise.all([
+          new Response(proc.stdout).text(),
+          new Response(proc.stderr).text(),
+          proc.exited,
+        ]);
+        expect(exitCode).toBe(0);
+        expect(stderr).toBe("");
+        expect(stdout.startsWith("ProofGate MCP CLI")).toBe(true);
+        expect(stdout).toContain("Usage:");
+        expect(stdout).not.toContain("jsonrpc");
+      }
+    }
+  });
 });
