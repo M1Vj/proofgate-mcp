@@ -228,9 +228,7 @@ export async function verifyEmailAuth(
       const dkimSuffix = `._domainkey.${domain}`;
       if (lower.endsWith(dkimSuffix)) {
         const selector = lower.slice(0, lower.length - dkimSuffix.length);
-        const exact = snap.dkim?.[selector];
-        if (exact) return { records: exact };
-        // Case-insensitive match fallback in snapshot
+        // Own-property case-insensitive lookup (avoids Object.prototype collisions like "constructor")
         if (snap.dkim) {
           for (const [key, val] of Object.entries(snap.dkim)) {
             if (key.toLowerCase() === selector) return { records: val };

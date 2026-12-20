@@ -63,6 +63,24 @@ describe("verify_email_auth", () => {
     expect(mixed.findings).toEqual(lower.findings);
     expect(await verifyReceiptHash(mixed)).toBe(true);
     expect(await verifyReceiptHash(lower)).toBe(true);
+
+    const protoMixed = await verifyEmailAuth({
+      ...input,
+      dkim_selectors: ["constructor"],
+      snapshot: { ...snapshot, dkim: { Constructor: [record] } },
+    }, { fetchImpl });
+    expect(protoMixed.status).toBe("pass");
+    expect(protoMixed.findings).toEqual([]);
+    expect(await verifyReceiptHash(protoMixed)).toBe(true);
+
+    const protoMissing = await verifyEmailAuth({
+      ...input,
+      dkim_selectors: ["constructor"],
+      snapshot: { ...snapshot, dkim: {} },
+    }, { fetchImpl });
+    expect(protoMissing.findings.map((finding) => finding.id)).toEqual(["DKIM_SELECTOR_MISSING:constructor"]);
+    expect(await verifyReceiptHash(protoMissing)).toBe(true);
+
     expect(requests).toBe(0);
   });
 
