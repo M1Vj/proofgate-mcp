@@ -49,11 +49,13 @@ Pass either `baseline_finding_ids: string[]` or a prior `baseline_receipt` objec
 
 | Tool | Apify PPE Event | Unit Price (USD) | Free Demo Cap (Worker) | Hard Bounds |
 |---|---|---:|---|---|
-| `verify_claim_grounding` | `grounding-check` | `$0.005` | `<= 5` claims and `<= 20,000` source chars | Exact or whitespace-normalized verbatim quote + char-offset check |
+| `verify_claim_grounding` | `grounding-check` | `$0.005` | `<= 5` claims and `<= 20,000` source chars | Exact or whitespace-normalized verbatim quote + UTF-16 start-offset check |
 | `verify_email_auth` | `email-auth-check` | `$0.005` | Offline `snapshot` mode (`<= 2` DKIM selectors) | SPF `<= 10` RFC 7208 DNS lookups + cycle guard, DMARC, explicit DKIM selectors |
 | `verify_web_release` | `web-release-check` | `$0.010` | Paid when gate active | HTTP status, `noindex`, canonical, HSTS/CSP/XCTO, `robots.txt`/`llms.txt`, `form_contract` |
 | `verify_hreflang_live` | `hreflang-cluster` | `$0.020` | Paid when gate active | `<= 25` unique normalized URLs or HTML fixtures, BCP-47, self-ref, reciprocal links, conflicts, `x-default`, response header binding |
 | `verify_merchant_feed` | `merchant-feed-check` | `$0.020` | Paid when gate active | `<= 5,000` TSV rows, required columns, unique IDs, price, availability, HTTPS links, `<= 10` HEAD checks |
+
+For `verify_claim_grounding`, `expected_offset` is a zero-based UTF-16 **start** index into the original `source.text`, not a byte or Unicode code-point count. `normalize_whitespace: true` changes how a match is found, not the offset’s coordinate system. For example, in `"🚀\r\nA\t B"`, the normalized quote `"A B"` starts at offset `4`: the rocket and CRLF each occupy two UTF-16 code units. Calculate offsets from the original source, not a normalized copy.
 
 ## Security, Error Boundaries, and DNS Pinning
 
