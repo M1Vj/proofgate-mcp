@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createWorkerHandler } from "../apps/worker/src/index.ts";
-import { TOOL_DEFINITIONS, validateHreflangLiveInput } from "../packages/core/src/index.ts";
+import { handleMcpRequest, TOOL_DEFINITIONS, validateHreflangLiveInput } from "../packages/core/src/index.ts";
 
 // Pin the public tool set independently: both documents are generated from the same registry.
 const expectedNames = [
@@ -31,6 +31,7 @@ test("discovery links to an OpenAPI POST with the exact input schema for every t
     paths: Record<string, {
       post?: {
         operationId: string;
+        responses: Record<string, { description: string }>;
         requestBody: { required: boolean; content: { "application/json": { schema: unknown } } };
       };
     }>;
@@ -46,6 +47,7 @@ test("discovery links to an OpenAPI POST with the exact input schema for every t
     expect(tool?.inputSchema).toEqual(inputSchema);
     const post = spec.paths[`/v1/${name}`]?.post;
     expect(post?.operationId).toBe(name);
+    expect(post?.responses?.["500"]).toEqual({ description: "Internal server error" });
     expect(post?.requestBody.required).toBe(true);
     const rest = post?.requestBody.content["application/json"].schema;
     if (name !== "verify_hreflang_live") {
@@ -81,4 +83,45 @@ test("hreflang input modes allow an omitted or empty alternate but reject null a
   expect(() => validateHreflangLiveInput({ pages: null })).toThrow("pages must be an array");
   expect(() => validateHreflangLiveInput({ pages, urls })).toThrow("not both simultaneously");
   expect(() => validateHreflangLiveInput({ pages: [], urls: [] })).toThrow("Either non-empty");
+});
+
+test("hreflang discovery advertises the optional HTTP status range", async () => {
+  const origin = "https://discovery.example";
+  const worker = createWorkerHandler();
+  type Tool = { name: string; inputSchema: unknown };
+  type StatusSchema = {
+    properties: { pages: { items: { required: string[]; properties: { status: unknown } } } };
+  };
+  const matches = (tools: Tool[]) =>
+    tools.find((tool) => tool.name === "verify_hreflang_live")?.inputSchema;
+  const rpc = (await handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "tools/list" })) as {
+    result: { tools: Tool[] };
+  };
+  const manifest = (await (await worker.fetch(new Request(`${origin}/.well-known/mcp.json`))).json()) as {
+    tools: Tool[];
+  };
+  const spec = (await (await worker.fetch(new Request(`${origin}/openapi.json`))).json()) as {
+    paths: Record<string, { post: { requestBody: { content: { "application/json": { schema: unknown } } } } }>;
+  };
+  for (const inputSchema of [
+    matches(rpc.result.tools),
+    matches(manifest.tools),
+    spec.paths["/v1/verify_hreflang_live"]?.post.requestBody.content["application/json"].schema,
+  ]) {
+    const items = (inputSchema as StatusSchema)?.properties.pages.items;
+    expect(items?.properties.status).toEqual({ type: "integer", minimum: 100, maximum: 599 });
+    expect(items?.required).toEqual(["url", "html"]);
+  }
+});
+
+test("hreflang runtime accepts only HTTP status integers within the advertised range", () => {
+  const page = { url: "https://snapshot.example/", html: "<html></html>" };
+  expect(() => validateHreflangLiveInput({ pages: [page] })).not.toThrow();
+  for (const status of [100, 200, 599]) {
+    expect(() => validateHreflangLiveInput({ pages: [{ ...page, status }] })).not.toThrow();
+  }
+  for (const status of [99, 600, 200.5, "200", null]) {
+    expect(() => validateHreflangLiveInput({ pages: [{ ...page, status }] }))
+      .toThrow("pages[0].status must be an HTTP integer between 100 and 599");
+  }
 });

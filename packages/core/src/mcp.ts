@@ -60,7 +60,7 @@ const BASELINE_SCHEMA_PROPERTIES = {
   },
   timestamp_utc: {
     type: "string",
-    description: "Optional ISO-8601 UTC timestamp override for reproducible receipts.",
+    description: "Optional calendar-valid UTC timestamp override: YYYY-MM-DDTHH:mm:ss[.fraction] followed by Z or +00:00. Seconds must be 00–59; accepted text is preserved.",
   },
 };
 
@@ -83,6 +83,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
       properties: {
         sources: {
           type: "array",
+          description: "Source IDs must be unique and are matched exactly, including case and whitespace.",
           items: {
             type: "object",
             required: ["id", "text"],
@@ -99,10 +100,18 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
             type: "object",
             required: ["source_id", "verbatim_quote"],
             properties: {
-              claim_id: { type: "string" },
+              claim_id: {
+                type: "string",
+                description: "Optional ID, trimmed before use. Omitted or blank IDs become claim-<one-based position>. Effective IDs must be unique.",
+              },
               source_id: { type: "string" },
               verbatim_quote: { type: "string" },
-              expected_offset: { type: "integer", minimum: 0 },
+              expected_offset: {
+                type: "integer",
+                minimum: 0,
+                description:
+                  "Optional zero-based UTF-16 code-unit index of the quote start in the original source text, including when whitespace normalization is enabled.",
+              },
             },
           },
         },
@@ -168,8 +177,16 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
       type: "object",
       additionalProperties: false,
       properties: {
-        url: { type: "string", description: "Public http/https URL to fetch and verify." },
-        html: { type: "string", description: "Offline HTML payload to verify without network requests." },
+        url: {
+          type: "string",
+          description:
+            "Public HTTP(S) page URL. Fetches the page if html is omitted and provides the origin for enabled policy checks without inline content.",
+        },
+        html: {
+          type: "string",
+          description:
+            "HTML to verify instead of fetching the page. For no network requests, omit url or supply inline content for every enabled robots.txt or llms.txt check. Without a URL or inline policy content, that policy check is reported as not tested.",
+        },
         status_code: { type: "integer", description: "HTTP status code for offline verification (default 200)." },
         headers: {
           type: "object",
@@ -177,8 +194,16 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
           description: "HTTP response headers for offline verification.",
         },
         expected_canonical: { type: "string" },
-        check_robots_txt: { type: "boolean", default: false },
-        check_llms_txt: { type: "boolean", default: false },
+        check_robots_txt: {
+          type: "boolean",
+          default: false,
+          description: "Enable the robots.txt check. With a URL, fetches the file if inline content is omitted.",
+        },
+        check_llms_txt: {
+          type: "boolean",
+          default: false,
+          description: "Enable the llms.txt check. With a URL, fetches the file if inline content is omitted.",
+        },
         robots_txt_content: { type: "string" },
         llms_txt_content: { type: "string" },
         form_contract: {
@@ -212,7 +237,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
         urls: {
           type: "array",
           maxItems: 25,
-          items: { type: "string" },
+          items: { type: "string", pattern: "\\S" },
         },
         pages: {
           type: "array",
@@ -223,7 +248,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
             properties: {
               url: { type: "string" },
               html: { type: "string" },
-              status: { type: "integer" },
+              status: { type: "integer", minimum: 100, maximum: 599 },
               headers: {
                 type: "object",
                 additionalProperties: { type: "string" },

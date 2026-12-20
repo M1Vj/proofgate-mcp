@@ -45,15 +45,41 @@ Every tool returns a canonical receipt whose `receipt_sha256` is the SHA-256 hex
 
 Pass either `baseline_finding_ids: string[]` or a prior `baseline_receipt` object to populate `diff_vs_baseline` with `{ new, open, resolved }`. When no baseline is supplied, `diff_vs_baseline` is always emitted as `null` so the receipt JSON schema stays consistent.
 
+### Check a saved receipt offline
+
+Save the receipt object itself as `receipt.json` (not an API response wrapper). The example above is a template: its placeholder hashes will not match. From the repository root:
+
+```sh
+bun -e '
+import { verifyReceiptHash } from "./packages/core/src/receipt.ts";
+try {
+  const receipt = await Bun.file("receipt.json").json();
+  if (receipt?.schema_version !== "proofgate_receipt_v1") {
+    throw new Error("unexpected receipt version");
+  }
+  const matches = await verifyReceiptHash(receipt);
+  console.log(matches ? "Receipt hash matches" : "Receipt hash mismatch");
+  process.exitCode = matches ? 0 : 1;
+} catch {
+  console.error("Could not read a proofgate_receipt_v1 JSON receipt");
+  process.exitCode = 2;
+}
+'
+```
+
+This checks the saved JSON against its included digest without calling a tool or accessing the network. A match does not authenticate the issuer, validate the claims, or make the evidence current.
+
 ## Tools and Pricing
 
 | Tool | Apify PPE Event | Unit Price (USD) | Free Demo Cap (Worker) | Hard Bounds |
 |---|---|---:|---|---|
-| `verify_claim_grounding` | `grounding-check` | `$0.005` | `<= 5` claims and `<= 20,000` source chars | Exact or whitespace-normalized verbatim quote + char-offset check |
+| `verify_claim_grounding` | `grounding-check` | `$0.005` | `<= 5` claims and `<= 20,000` source chars | Exact or whitespace-normalized verbatim quote + UTF-16 start-offset check |
 | `verify_email_auth` | `email-auth-check` | `$0.005` | Offline `snapshot` mode (`<= 2` DKIM selectors) | SPF `<= 10` RFC 7208 DNS lookups + cycle guard, DMARC, explicit DKIM selectors |
 | `verify_web_release` | `web-release-check` | `$0.010` | Paid when gate active | HTTP status, `noindex`, canonical, HSTS/CSP/XCTO, `robots.txt`/`llms.txt`, `form_contract` |
 | `verify_hreflang_live` | `hreflang-cluster` | `$0.020` | Paid when gate active | `<= 25` unique normalized URLs or HTML fixtures, BCP-47, self-ref, reciprocal links, conflicts, `x-default`, response header binding |
 | `verify_merchant_feed` | `merchant-feed-check` | `$0.020` | Paid when gate active | `<= 5,000` TSV rows, required columns, unique IDs, price, availability, HTTPS links, `<= 10` HEAD checks |
+
+For `verify_claim_grounding`, `expected_offset` is a zero-based UTF-16 **start** index into the original `source.text`, not a byte or Unicode code-point count. `normalize_whitespace: true` changes how a match is found, not the offset’s coordinate system. For example, in `"🚀\r\nA\t B"`, the normalized quote `"A B"` starts at offset `4`: the rocket and CRLF each occupy two UTF-16 code units. Calculate offsets from the original source, not a normalized copy.
 
 ## Security, Error Boundaries, and DNS Pinning
 
@@ -72,8 +98,10 @@ All live fetches pass through `packages/core/src/ssrf.ts` plus the runtime-speci
 
 ### Install and Test
 
+For the same toolchain used by CI and Docker, use Bun `1.3.7`.
+
 ```bash
-bun install
+bun install --frozen-lockfile
 bun run typecheck
 bun test
 ```
@@ -86,9 +114,24 @@ bun apps/cli/src/cli.ts verify claim-grounding \
   --json '{"sources":[{"id":"s1","text":"The median latency is 42ms."}],"claims":[{"claim_id":"c1","source_id":"s1","verbatim_quote":"42ms","expected_offset":22}]}' \
   --pretty
 
-# Diff against a previous receipt
-bun apps/cli/src/cli.ts verify email-auth --input current.json --baseline prior-receipt.json
+```
 
+From the checkout root, compare two offline runs of the same verifier in Bash. The first command writes its output to a temporary receipt. The second command intentionally exits `1` and prints a receipt with `FABRICATED_QUOTE:c1` in `diff_vs_baseline.new`.
+
+```bash
+(
+  baseline=$(mktemp) || exit
+  trap 'rm -f -- "$baseline"' EXIT
+  bun apps/cli/src/cli.ts verify claim-grounding \
+    --json '{"sources":[{"id":"s1","text":"The median latency is 42ms."}],"claims":[{"claim_id":"c1","source_id":"s1","verbatim_quote":"42ms"}]}' \
+    --pretty > "$baseline" || exit
+  bun apps/cli/src/cli.ts verify claim-grounding \
+    --json '{"sources":[{"id":"s1","text":"The median latency is 42ms."}],"claims":[{"claim_id":"c1","source_id":"s1","verbatim_quote":"43ms"}]}' \
+    --baseline "$baseline" --pretty
+)
+```
+
+```bash
 # Run as a stdio MCP server (JSON-RPC 2.0 single requests, notifications, and batch arrays)
 bun apps/cli/src/cli.ts mcp-stdio
 ```
@@ -101,7 +144,7 @@ Routes:
 - `GET /` and `GET /health`: service status and pricing catalog
 - `GET /.well-known/mcp.json`: MCP discovery manifest
 - `GET /openapi.json`: OpenAPI 3.0.2 document with the request schema for each `POST /v1/:tool` route. Find its URL in the discovery manifest at `endpoints.openapi`.
-- `POST /mcp`: Streamable HTTP MCP `2025-03-26` JSON-RPC 2.0 server (`initialize`, `ping`, and `tools/list` are always free; notifications without `id` return `202 Accepted` with empty body; JSON-RPC 2.0 batch arrays are supported)
+- `POST /mcp`: Streamable HTTP MCP `2025-03-26` JSON-RPC 2.0 server (`initialize`, `ping`, and `tools/list` are always free). An accepted standalone notification or notification-only batch returns `202 Accepted` with an empty body. An accepted mixed request/notification batch returns `200 OK` with replies only for its requests.
 - `GET /mcp`: returns `405 Method Not Allowed` with `Allow: POST`
 - `POST /v1/:tool`: direct REST endpoint
 
@@ -112,6 +155,8 @@ x402 v2 payment gate environment variables:
 - `PROOFGATE_X402_NETWORK`: CAIP-2 network (default `eip155:8453`)
 - `PROOFGATE_X402_ASSET`: ERC-20 asset contract address (default Base USDC `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`)
 - `PROOFGATE_X402_FACILITATOR_URL`: x402 v2 facilitator base URL
+
+For REST requests outside the free demo bounds, `api_key` mode returns `401 Unauthorized` with a `WWW-Authenticate: Bearer` challenge if the API key is missing or invalid. This is not an x402 payment challenge: it does not include `PAYMENT-REQUIRED`.
 
 x402 v2 protocol flow:
 1. Unpaid requests receive HTTP `402 Payment Required` with a base64-encoded `PAYMENT-REQUIRED` header and matching JSON body (`{ x402Version: 2, error, resource: { url, description, mimeType }, accepts: [{ scheme: "exact", network, amount, asset, payTo, maxTimeoutSeconds, extra: { name: "USD Coin", version: "2" } }], extensions: {} }`).

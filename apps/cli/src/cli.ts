@@ -22,7 +22,7 @@ const TOOL_ALIASES: Record<string, ProofGateToolName> = {
 
 function resolveToolName(raw: string): ProofGateToolName | null {
   if (isProofGateToolName(raw)) return raw;
-  return TOOL_ALIASES[raw] ?? null;
+  return Object.hasOwn(TOOL_ALIASES, raw) ? TOOL_ALIASES[raw] ?? null : null;
 }
 
 export interface CliIo {
@@ -32,6 +32,8 @@ export interface CliIo {
   fetchImpl?: FetchLike;
   resolveHostIps?: ResolveHostIpsFn;
 }
+
+const NO_ARGUMENTS = "Error: this subcommand takes no arguments.\n";
 
 const USAGE_TEXT = `ProofGate MCP CLI v${PROOFGATE_SERVER_INFO.version}
 
@@ -61,7 +63,17 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     return 0;
   }
 
+  if ((command === "verify" || command === "list-tools" || command === "mcp-stdio") &&
+      rest.length === 1 && (rest[0] === "-h" || rest[0] === "--help")) {
+    io.stdout(USAGE_TEXT);
+    return 0;
+  }
+
   if (command === "list-tools") {
+    if (rest.length > 0) {
+      io.stderr(NO_ARGUMENTS);
+      return 2;
+    }
     io.stdout(`${JSON.stringify(TOOL_DEFINITIONS, null, 2)}\n`);
     return 0;
   }
@@ -79,6 +91,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       return 2;
     }
 
+    const flags = new Set(["--input", "--json", "--baseline", "--pretty"]);
     let inputPath: string | null = null;
     let inlineJson: string | null = null;
     let baselinePath: string | null = null;
@@ -88,7 +101,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       const arg = rest[i]!;
       if (arg === "--input") {
         inputPath = rest[++i] ?? null;
-        if (!inputPath) {
+        if (!inputPath || flags.has(inputPath)) {
           io.stderr("Error: --input requires a file path.\n");
           return 2;
         }
@@ -100,7 +113,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         }
       } else if (arg === "--baseline") {
         baselinePath = rest[++i] ?? null;
-        if (!baselinePath) {
+        if (!baselinePath || flags.has(baselinePath)) {
           io.stderr("Error: --baseline requires a receipt JSON file path.\n");
           return 2;
         }
@@ -112,7 +125,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       }
     }
 
-    if ((inputPath && inlineJson) || (!inputPath && !inlineJson)) {
+    if ((inputPath === null) === (inlineJson === null)) {
       io.stderr("Error: specify exactly one of --input <file.json> or --json '<json>'.\n");
       return 2;
     }
@@ -135,6 +148,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       try {
         const baselineRaw = await io.readFile(baselinePath);
         const baselineParsed = JSON.parse(baselineRaw);
+        if (!Array.isArray(baselineParsed?.findings)) {
+          io.stderr("Error: --baseline JSON must contain a top-level findings array.\n");
+          return 2;
+        }
         parsedArgs["baseline_receipt"] = baselineParsed;
       } catch (error) {
         io.stderr(
@@ -163,6 +180,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
   }
 
   if (command === "mcp-stdio") {
+    if (rest.length > 0) {
+      io.stderr(NO_ARGUMENTS);
+      return 2;
+    }
     return runMcpStdio(io);
   }
 
