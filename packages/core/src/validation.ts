@@ -25,6 +25,22 @@ function assertAllowedKeys(
   }
 }
 
+// Deliberately accept a documented UTC date-time profile, not Date.parse's
+// implementation-defined spellings or calendar rollover.
+function isUtcTimestamp(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|\+00:00)$/.exec(value);
+  if (!match || match[0] !== value) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const limit = days[month - 1];
+  return limit !== undefined && day >= 1 && day <= limit;
+}
+
 function validateBaselineFields(obj: Record<string, unknown>): void {
   if (obj["baseline_finding_ids"] !== undefined) {
     if (
@@ -50,10 +66,9 @@ function validateBaselineFields(obj: Record<string, unknown>): void {
     }
   }
 
-  if (obj["timestamp_utc"] !== undefined) {
-    if (typeof obj["timestamp_utc"] !== "string" || obj["timestamp_utc"].trim().length === 0) {
-      throw new InvalidInputError("timestamp_utc must be a non-empty ISO-8601 string");
-    }
+  const timestamp = obj["timestamp_utc"];
+  if (timestamp !== undefined && !isUtcTimestamp(timestamp)) {
+    throw new InvalidInputError("timestamp_utc must be a valid UTC date-time (YYYY-MM-DDTHH:mm:ss[.fraction]Z or +00:00)");
   }
 }
 

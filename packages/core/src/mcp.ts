@@ -60,7 +60,7 @@ const BASELINE_SCHEMA_PROPERTIES = {
   },
   timestamp_utc: {
     type: "string",
-    description: "Optional ISO-8601 UTC timestamp override for reproducible receipts.",
+    description: "Optional calendar-valid UTC timestamp override: YYYY-MM-DDTHH:mm:ss[.fraction] followed by Z or +00:00. Seconds must be 00–59; accepted text is preserved.",
   },
 };
 
