@@ -1,5 +1,5 @@
 import { buildReceipt } from "../receipt.ts";
-import { validateClaimGroundingInput } from "../validation.ts";
+import { effectiveClaimKey, validateClaimGroundingInput } from "../validation.ts";
 import {
   type NotTestedItem,
   type ProofGateFinding,
@@ -72,6 +72,17 @@ const NOT_TESTED: NotTestedItem[] = [
   },
 ];
 
+function unknownSourceFindingId(claimKey: string, sourceId: string): string {
+  if (!claimKey.includes(":") && !sourceId.includes(":")) {
+    return `UNKNOWN_SOURCE_ID:${claimKey}:${sourceId}`;
+  }
+
+  // Every legacy ID has another colon after the family. The encoded JSON
+  // tuple cannot contain a raw colon, so it cannot collide with a legacy ID.
+  const tuple = encodeURIComponent(JSON.stringify([claimKey, sourceId]));
+  return `UNKNOWN_SOURCE_ID:v2.${tuple}`;
+}
+
 export async function verifyClaimGrounding(
   input: VerifyClaimGroundingInput,
 ): Promise<ProofGateReceiptV1> {
@@ -91,10 +102,7 @@ export async function verifyClaimGrounding(
 
   for (let i = 0; i < input.claims.length; i++) {
     const claim = input.claims[i]!;
-    const claimKey =
-      typeof claim.claim_id === "string" && claim.claim_id.trim().length > 0
-        ? claim.claim_id.trim()
-        : `claim-${i + 1}`;
+    const claimKey = effectiveClaimKey(claim.claim_id, i);
     const locator = `claim:${claimKey}`;
 
     if (claim.verbatim_quote.trim().length === 0) {
@@ -110,7 +118,7 @@ export async function verifyClaimGrounding(
 
     if (!sourceMap.has(claim.source_id)) {
       findings.push({
-        id: `UNKNOWN_SOURCE_ID:${claimKey}:${claim.source_id}`,
+        id: unknownSourceFindingId(claimKey, claim.source_id),
         severity: "error",
         locator,
         message: `Claim '${claimKey}' references unknown source_id '${claim.source_id}'.`,
@@ -188,9 +196,10 @@ export async function verifyClaimGrounding(
   }
 
   const totalClaims = input.claims.length;
+  const matchMode = normalizeWhitespace ? "with whitespace normalization" : "verbatim";
   const summary =
     findings.length === 0
-      ? `All ${verifiedCount}/${totalClaims} claim quotes verified verbatim against supplied sources.`
+      ? `All ${verifiedCount}/${totalClaims} claim quotes verified ${matchMode} against supplied sources.`
       : `${verifiedCount}/${totalClaims} claims verified; ${findings.length} grounding finding(s) detected.`;
 
   return buildReceipt({
@@ -202,7 +211,15 @@ export async function verifyClaimGrounding(
     },
     summary,
     findings,
-    notTested: NOT_TESTED,
+    notTested: normalizeWhitespace
+      ? [
+          {
+            ...NOT_TESTED[0]!,
+            reason: "Only quote text and source offsets are checked with whitespace normalization; semantic equivalence is not evaluated.",
+          },
+          ...NOT_TESTED.slice(1),
+        ]
+      : NOT_TESTED,
     baselineInput: input,
   });
 }

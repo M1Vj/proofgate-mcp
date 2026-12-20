@@ -3,6 +3,8 @@ import {
   InputValidationError,
   InvalidInputError,
   OperationalFetchError,
+  TOOL_DEFINITIONS,
+  validateHreflangLiveInput,
   verifyHreflangLive,
   verifyReceiptHash,
   type FetchLike,
@@ -21,6 +23,23 @@ const ES_HTML = `<!doctype html><html><head>
 </head><body>ES</body></html>`;
 
 describe("verify_hreflang_live", () => {
+  test("URL-list discovery agrees with the runtime nonblank shape check", () => {
+    const tool = TOOL_DEFINITIONS.find(({ name }) => name === "verify_hreflang_live");
+    const schema = tool?.inputSchema as { properties: { urls: { items: { type: string; pattern: string } } } };
+    const item = schema.properties.urls.items;
+    expect(item).toEqual({ type: "string", pattern: "\\S" });
+    const hasNonblank = new RegExp(item.pattern);
+    for (const value of ["", " \t\r\n ", "\u00a0", "\ufeff", "\u2028\u2029"]) {
+      expect(hasNonblank.test(value)).toBe(false);
+      expect(() => validateHreflangLiveInput({ urls: [value] })).toThrow("urls[0] must be a non-empty string");
+    }
+    for (const value of ["https://fixture.example/", " \t https://fixture.example/ \n", "\u0085", "\u180e", "\u200b"]) {
+      expect(hasNonblank.test(value)).toBe(true);
+      // This checks only the input shape, not whether this string is a usable URL.
+      expect(() => validateHreflangLiveInput({ urls: [value] })).not.toThrow();
+    }
+  });
+
   test("Healthy -> Targeted Fault -> Restored across cluster", async () => {
     const enUrl = "https://shop.example/en-us/widget";
     const esUrl = "https://shop.example/es-mx/widget";
