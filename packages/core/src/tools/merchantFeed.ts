@@ -54,6 +54,9 @@ function parseTsvRows(rawText: string): string[][] {
             if (suffix < text.length && !/[\t\r\n]/u.test(text[suffix]!)) {
               throw new InvalidInputError("Unexpected text after a quoted TSV price field");
             }
+            inQuotes = false;
+            i = suffix;
+            continue;
           }
           inQuotes = false;
           i++;
