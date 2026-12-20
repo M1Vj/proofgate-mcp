@@ -18,7 +18,7 @@ test("discovery links to an OpenAPI POST with the exact input schema for every t
   expect(discovery.status).toBe(200);
   const manifest = (await discovery.json()) as {
     endpoints: { openapi: string };
-    tools: { name: string; inputSchema: unknown }[];
+    tools: { name: string; description: string; inputSchema: unknown }[];
   };
   expect(manifest.endpoints.openapi).toBe(`${origin}/openapi.json`);
   expect(manifest.tools.map((tool) => tool.name).sort()).toEqual(expectedNames);
@@ -49,8 +49,40 @@ test("discovery links to an OpenAPI POST with the exact input schema for every t
     expect(post?.operationId).toBe(name);
     expect(post?.responses?.["500"]).toEqual({ description: "Internal server error" });
     expect(post?.requestBody.required).toBe(true);
-    expect(post?.requestBody.content["application/json"].schema).toEqual(inputSchema);
+    const rest = post?.requestBody.content["application/json"].schema;
+    if (name !== "verify_hreflang_live") {
+      expect(rest).toEqual(inputSchema);
+      continue;
+    }
+    expect(tool?.description).toContain("Supply exactly one nonempty list. The other may be omitted or empty.");
+    expect(tool?.inputSchema).not.toHaveProperty("oneOf");
+    expect(rest).toEqual({
+      ...inputSchema,
+      type: "object",
+      oneOf: [
+        { required: ["urls"], properties: { urls: { minItems: 1 } } },
+        { required: ["pages"], properties: { pages: { minItems: 1 } } },
+      ],
+    });
+    for (const key of ["urls", "pages"]) {
+      expect(rest).toHaveProperty(`properties.${key}.type`, "array");
+      expect(rest).toHaveProperty(`properties.${key}.maxItems`, 25);
+    }
   }
+});
+
+test("hreflang input modes allow an omitted or empty alternate but reject null and two populated modes", () => {
+  const pages = [{ url: "https://fixture.example/", html: "" }];
+  const urls = ["https://fixture.example/"];
+  for (const input of [{ pages }, { urls }, { pages, urls: [] }, { pages: [], urls }]) {
+    expect(() => validateHreflangLiveInput(input)).not.toThrow();
+  }
+  for (const input of [{ urls: null }, { pages, urls: null }]) {
+    expect(() => validateHreflangLiveInput(input)).toThrow("urls must be an array of URL strings");
+  }
+  expect(() => validateHreflangLiveInput({ pages: null })).toThrow("pages must be an array");
+  expect(() => validateHreflangLiveInput({ pages, urls })).toThrow("not both simultaneously");
+  expect(() => validateHreflangLiveInput({ pages: [], urls: [] })).toThrow("Either non-empty");
 });
 
 test("hreflang discovery advertises the optional HTTP status range", async () => {

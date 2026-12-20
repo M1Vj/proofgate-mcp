@@ -223,7 +223,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
     name: "verify_hreflang_live",
     title: "Verify Hreflang Cluster",
     description:
-      "Deterministic hreflang cluster verifier (<= 25 URLs or HTML fixtures) validating BCP-47 tags, self-references, reciprocal return links, conflicts, and x-default advisory.",
+      "Deterministic hreflang cluster verifier (<= 25 URLs or HTML fixtures) validating BCP-47 tags, self-references, reciprocal return links, conflicts, and x-default advisory. Supply exactly one nonempty list. The other may be omitted or empty.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,

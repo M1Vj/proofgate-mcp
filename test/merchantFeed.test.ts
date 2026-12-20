@@ -130,6 +130,103 @@ describe("verify_merchant_feed", () => {
     expect(escapedAtEnd.findings.map(({ id }) => id)).toEqual(["INVALID_PRICE:row-2"]);
   });
 
+  test("rejects a repeated required header without comparing or checking ambiguous values", async () => {
+    const timestamp = "2026-03-01T08:00:00.000Z";
+    const structuralRows = HEALTHY_TSV.split("\n");
+    const prior = await verifyMerchantFeed({
+      tsv_content: HEALTHY_TSV.replace("49.99 USD", "bad-price"),
+      timestamp_utc: timestamp,
+    });
+    const receipt = await verifyMerchantFeed(
+      {
+        tsv_content: [HEADER + "\t\" price \"\tprice", structuralRows[1]].join("\n"),
+        sample_head_checks: 1,
+        baseline_receipt: prior,
+        timestamp_utc: timestamp,
+      },
+      {
+        fetchImpl: async () => {
+          throw new Error("ambiguous TSV must not sample product links");
+        },
+        resolveHostIps: async () => {
+          throw new Error("ambiguous TSV must not resolve a product host");
+        },
+      },
+    );
+
+    expect(receipt.status).toBe("fail");
+    expect(receipt.findings.map((finding) => finding.id)).toEqual([
+      "DUPLICATE_REQUIRED_HEADER:price",
+      "FIELD_COUNT_MISMATCH:row-2",
+    ]);
+    expect(receipt.diff_vs_baseline).toBeNull();
+    expect(receipt.timestamp_utc).toBe(timestamp);
+    expect(receipt.not_tested.map((item) => item.item)).toContain("Product row values");
+    expect(receipt.not_tested.map((item) => item.item)).toContain("Baseline comparison");
+    expect(receipt.not_tested.map((item) => item.reason).join(" ")).toContain(
+      "skipped 1 requested product HEAD",
+    );
+    expect(await verifyReceiptHash(receipt)).toBe(true);
+  });
+
+  test("does not use an ambiguous receipt as a comparison baseline after header repair", async () => {
+    const timestamp = "2026-03-01T08:00:00.000Z";
+    const priceId = "INVALID_PRICE:row-2";
+    const repairedTsv = HEALTHY_TSV.replace("49.99 USD", "bad-price");
+    const comparable = await verifyMerchantFeed({ tsv_content: repairedTsv });
+    const ambiguous = await verifyMerchantFeed({
+      tsv_content: repairedTsv.split("\n")
+        .map((row) => row + "\t" + row.split("\t").at(-1))
+        .join("\n"),
+    });
+    expect(ambiguous.findings.map(({ id }) => id)).toEqual(["DUPLICATE_REQUIRED_HEADER:price"]);
+    expect(ambiguous.diff_vs_baseline).toBeNull();
+
+    const receipts = [
+      await verifyMerchantFeed({ tsv_content: repairedTsv, timestamp_utc: timestamp, baseline_receipt: ambiguous }),
+      await verifyMerchantFeed({ tsv_content: repairedTsv, timestamp_utc: timestamp, baseline_receipt: comparable }),
+      await verifyMerchantFeed({ tsv_content: repairedTsv, timestamp_utc: timestamp, baseline_receipt: ambiguous, baseline_finding_ids: [priceId] }),
+      await verifyMerchantFeed({ tsv_content: repairedTsv, timestamp_utc: timestamp, baseline_receipt: ambiguous, baseline_finding_ids: [] }),
+      await verifyMerchantFeed({ tsv_content: repairedTsv, timestamp_utc: timestamp, baseline_finding_ids: ["DUPLICATE_REQUIRED_HEADER:price"] }),
+    ] as const;
+    for (const receipt of receipts) {
+      expect(receipt.findings.map(({ id }) => id)).toEqual([priceId]);
+      expect(receipt.summary).toContain("2 product row(s)");
+      expect(receipt.timestamp_utc).toBe(timestamp);
+      expect(await verifyReceiptHash(receipt)).toBe(true);
+    }
+    for (const receipt of [receipts[0], receipts[4]]) {
+      expect(receipt.diff_vs_baseline).toBeNull();
+      expect(receipt.not_tested).toContainEqual({
+        item: "Baseline comparison",
+        reason: "The baseline skipped row checks because a required header was repeated. Use the last comparable receipt.",
+      });
+    }
+    for (const receipt of receipts.slice(1, 3)) {
+      expect(receipt.diff_vs_baseline).toEqual({ new: [], open: [priceId], resolved: [] });
+    }
+    expect(receipts[3].diff_vs_baseline).toEqual({ new: [priceId], open: [], resolved: [] });
+  });
+
+  test("retains missing and empty-row errors and does not reject repeated optional headers", async () => {
+    const incomplete = await verifyMerchantFeed({
+      tsv_content: "id\tprice\tprice",
+      baseline_finding_ids: ["INVALID_PRICE:row-2"],
+    });
+    expect(incomplete.findings.map((finding) => finding.id)).toContain("EMPTY_FEED_ROWS");
+    expect(incomplete.findings.map((finding) => finding.id)).toContain(
+      "MISSING_REQUIRED_HEADER:title",
+    );
+    expect(incomplete.diff_vs_baseline).toBeNull();
+
+    const optionalRepeat = HEALTHY_TSV.split("\n")
+      .map((row, index) => row + (index ? "\tblue\tred" : "\tcolor\tcolor"))
+      .join("\n");
+    const healthy = await verifyMerchantFeed({ tsv_content: optionalRepeat });
+    expect(healthy.status).toBe("pass");
+    expect(healthy.findings).toEqual([]);
+  });
+
   test("supports live feed_url and bounded sample_head_checks, enforcing 5,000-row and 10-HEAD caps", async () => {
     const fetchImpl: FetchLike = async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
