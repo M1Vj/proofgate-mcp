@@ -237,7 +237,7 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
         urls: {
           type: "array",
           maxItems: 25,
-          items: { type: "string" },
+          items: { type: "string", pattern: "\\S" },
         },
         pages: {
           type: "array",
