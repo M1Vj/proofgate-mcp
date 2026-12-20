@@ -25,6 +25,22 @@ function assertAllowedKeys(
   }
 }
 
+// Deliberately accept a documented UTC date-time profile, not Date.parse's
+// implementation-defined spellings or calendar rollover.
+function isUtcTimestamp(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|\+00:00)$/.exec(value);
+  if (!match || match[0] !== value) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const limit = days[month - 1];
+  return limit !== undefined && day >= 1 && day <= limit;
+}
+
 function validateBaselineFields(obj: Record<string, unknown>): void {
   if (obj["baseline_finding_ids"] !== undefined) {
     if (
@@ -50,10 +66,9 @@ function validateBaselineFields(obj: Record<string, unknown>): void {
     }
   }
 
-  if (obj["timestamp_utc"] !== undefined) {
-    if (typeof obj["timestamp_utc"] !== "string" || obj["timestamp_utc"].trim().length === 0) {
-      throw new InvalidInputError("timestamp_utc must be a non-empty ISO-8601 string");
-    }
+  const timestamp = obj["timestamp_utc"];
+  if (timestamp !== undefined && !isUtcTimestamp(timestamp)) {
+    throw new InvalidInputError("timestamp_utc must be a valid UTC date-time (YYYY-MM-DDTHH:mm:ss[.fraction]Z or +00:00)");
   }
 }
 
@@ -79,6 +94,11 @@ function validateStringArrayMap(value: unknown, fieldName: string): void {
   }
 }
 
+export function effectiveClaimKey(claimId: string | undefined, index: number): string {
+  const explicit = claimId?.trim();
+  return explicit ? explicit : `claim-${index + 1}`;
+}
+
 export function validateClaimGroundingInput(args: unknown): void {
   if (!isPlainObject(args)) {
     throw new InvalidInputError("Input must be a JSON object");
@@ -94,17 +114,23 @@ export function validateClaimGroundingInput(args: unknown): void {
   if (!Array.isArray(sources)) {
     throw new InvalidInputError("sources must be an array of { id, text } objects");
   }
+  const sourceIds = new Set<string>();
   for (let i = 0; i < sources.length; i++) {
     const src = sources[i];
     if (!isPlainObject(src) || typeof src["id"] !== "string" || !src["id"].trim() || typeof src["text"] !== "string") {
       throw new InvalidInputError(`sources[${i}] must contain a non-empty string id and string text`);
     }
+    if (sourceIds.has(src["id"])) {
+      throw new InvalidInputError(`sources[${i}].id duplicates an earlier source ID`);
+    }
+    sourceIds.add(src["id"]);
   }
 
   const claims = args["claims"];
   if (!Array.isArray(claims) || claims.length === 0) {
     throw new InvalidInputError("claims must be a non-empty array");
   }
+  const claimKeys = new Set<string>();
   for (let i = 0; i < claims.length; i++) {
     const claim = claims[i];
     if (!isPlainObject(claim)) {
@@ -119,6 +145,11 @@ export function validateClaimGroundingInput(args: unknown): void {
     if (claim["claim_id"] !== undefined && typeof claim["claim_id"] !== "string") {
       throw new InvalidInputError(`claims[${i}].claim_id must be a string`);
     }
+    const key = effectiveClaimKey(claim["claim_id"], i);
+    if (claimKeys.has(key)) {
+      throw new InvalidInputError(`claims[${i}].claim_id duplicates an effective claim ID`);
+    }
+    claimKeys.add(key);
     if (claim["expected_offset"] !== undefined) {
       const offset = claim["expected_offset"];
       if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0) {
@@ -144,11 +175,17 @@ export function validateEmailAuthInput(args: unknown): void {
     if (!Array.isArray(selectors)) {
       throw new InvalidInputError("dkim_selectors must be an array of strings");
     }
+    const seen = new Set<string>();
     for (let i = 0; i < selectors.length; i++) {
       const sel = selectors[i];
       if (typeof sel !== "string" || !SELECTOR_RE.test(sel.trim())) {
         throw new InvalidInputError(`Invalid DKIM selector syntax at dkim_selectors[${i}]: '${String(sel ?? "")}'`);
       }
+      const normalized = sel.trim().toLowerCase();
+      if (seen.has(normalized)) {
+        throw new InvalidInputError(`Duplicate DKIM selector at dkim_selectors[${i}]`);
+      }
+      seen.add(normalized);
     }
   }
 
@@ -172,8 +209,17 @@ export function validateEmailAuthInput(args: unknown): void {
     if (snap["dkim"] !== undefined) {
       validateStringArrayMap(snap["dkim"], "snapshot.dkim");
     }
-    if (snap["spf_includes"] !== undefined) {
-      validateStringArrayMap(snap["spf_includes"], "snapshot.spf_includes");
+    const spfIncludes = snap["spf_includes"];
+    if (spfIncludes !== undefined) {
+      validateStringArrayMap(spfIncludes, "snapshot.spf_includes");
+      const includeDomains = new Set<string>();
+      for (const key of Object.keys(spfIncludes as Record<string, unknown>)) {
+        const normalized = key.toLowerCase().replace(/\.$/, "");
+        if (includeDomains.has(normalized)) {
+          throw new InvalidInputError("snapshot.spf_includes contains duplicate normalized domain keys");
+        }
+        includeDomains.add(normalized);
+      }
     }
   }
 }
