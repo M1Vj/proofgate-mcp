@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   InputValidationError,
+  InvalidInputError,
   SsrfBlockedError,
   verifyMerchantFeed,
   verifyReceiptHash,
@@ -15,6 +16,20 @@ const HEALTHY_TSV = [
 ].join("\n");
 
 describe("verify_merchant_feed", () => {
+
+  test("rejects an unterminated quoted final field without rejecting quoted TSV", async () => {
+    const row =
+      'sku-1\tCanvas Backpack\t"Durable\tpack\nwith ""extra"" storage"\thttps://store.example/p/sku-1\thttps://cdn.store.example/sku-1.jpg\tin_stock\t"49.99 USD';
+    const unterminated = [HEADER, row].join("\n");
+    await expect(verifyMerchantFeed({ tsv_content: unterminated })).rejects.toThrow(
+      InvalidInputError,
+    );
+
+    const repaired = await verifyMerchantFeed({ tsv_content: unterminated + '"' });
+    expect(repaired.status).toBe("pass");
+    expect(repaired.findings).toEqual([]);
+  });
+
   test("Healthy -> Targeted Fault -> Restored with baseline diff", async () => {
     // 1. Healthy
     const healthy = await verifyMerchantFeed({
