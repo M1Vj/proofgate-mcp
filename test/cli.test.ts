@@ -6,6 +6,38 @@ import { verifyReceiptHash, type ProofGateReceiptV1 } from "../packages/core/src
 const REPO_ROOT = path.resolve(import.meta.dir, "..");
 
 describe("ProofGate CLI & stdio MCP server", () => {
+  test("requires findings in an explicit CLI baseline file", async () => {
+    const argv = [
+      "verify", "claim-grounding", "--json",
+      JSON.stringify({
+        sources: [{ id: "s1", text: "Actual text" }],
+        claims: [{ claim_id: "c1", source_id: "s1", verbatim_quote: "Actual text" }],
+      }),
+      "--baseline", "baseline.json",
+    ];
+    for (const [raw, valid] of [
+      ["{}", false],
+      ['{"receipt":{"findings":[]}}', false],
+      ['{"findings":[]}', true],
+    ] as const) {
+      let stdout = "";
+      let stderr = "";
+      const code = await runCli(argv, {
+        readFile: async () => raw,
+        stdout: (s) => { stdout += s; },
+        stderr: (s) => { stderr += s; },
+      });
+      expect(code).toBe(valid ? 0 : 2);
+      if (valid) {
+        expect(JSON.parse(stdout).diff_vs_baseline).toEqual({ new: [], open: [], resolved: [] });
+        expect(stderr).toBe("");
+      } else {
+        expect(stdout).toBe("");
+        expect(stderr).toBe("Error: --baseline JSON must contain a top-level findings array.\n");
+      }
+    }
+  });
+
   test("returns exit code 0 on pass, 1 on fail, 2 on SSRF/usage error, and diffs against baseline", async () => {
     const files: Record<string, string> = {};
     const makeIo = () => {
