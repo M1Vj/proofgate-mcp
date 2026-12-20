@@ -94,6 +94,11 @@ function validateStringArrayMap(value: unknown, fieldName: string): void {
   }
 }
 
+export function effectiveClaimKey(claimId: string | undefined, index: number): string {
+  const explicit = claimId?.trim();
+  return explicit ? explicit : `claim-${index + 1}`;
+}
+
 export function validateClaimGroundingInput(args: unknown): void {
   if (!isPlainObject(args)) {
     throw new InvalidInputError("Input must be a JSON object");
@@ -125,6 +130,7 @@ export function validateClaimGroundingInput(args: unknown): void {
   if (!Array.isArray(claims) || claims.length === 0) {
     throw new InvalidInputError("claims must be a non-empty array");
   }
+  const claimKeys = new Set<string>();
   for (let i = 0; i < claims.length; i++) {
     const claim = claims[i];
     if (!isPlainObject(claim)) {
@@ -139,6 +145,11 @@ export function validateClaimGroundingInput(args: unknown): void {
     if (claim["claim_id"] !== undefined && typeof claim["claim_id"] !== "string") {
       throw new InvalidInputError(`claims[${i}].claim_id must be a string`);
     }
+    const key = effectiveClaimKey(claim["claim_id"], i);
+    if (claimKeys.has(key)) {
+      throw new InvalidInputError(`claims[${i}].claim_id duplicates an effective claim ID`);
+    }
+    claimKeys.add(key);
     if (claim["expected_offset"] !== undefined) {
       const offset = claim["expected_offset"];
       if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0) {

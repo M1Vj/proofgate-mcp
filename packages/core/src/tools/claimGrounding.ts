@@ -1,5 +1,5 @@
 import { buildReceipt } from "../receipt.ts";
-import { validateClaimGroundingInput } from "../validation.ts";
+import { effectiveClaimKey, validateClaimGroundingInput } from "../validation.ts";
 import {
   type NotTestedItem,
   type ProofGateFinding,
@@ -91,10 +91,7 @@ export async function verifyClaimGrounding(
 
   for (let i = 0; i < input.claims.length; i++) {
     const claim = input.claims[i]!;
-    const claimKey =
-      typeof claim.claim_id === "string" && claim.claim_id.trim().length > 0
-        ? claim.claim_id.trim()
-        : `claim-${i + 1}`;
+    const claimKey = effectiveClaimKey(claim.claim_id, i);
     const locator = `claim:${claimKey}`;
 
     if (claim.verbatim_quote.trim().length === 0) {

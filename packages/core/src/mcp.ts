@@ -100,7 +100,10 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
             type: "object",
             required: ["source_id", "verbatim_quote"],
             properties: {
-              claim_id: { type: "string" },
+              claim_id: {
+                type: "string",
+                description: "Optional ID, trimmed before use. Omitted or blank IDs become claim-<one-based position>. Effective IDs must be unique.",
+              },
               source_id: { type: "string" },
               verbatim_quote: { type: "string" },
               expected_offset: {
