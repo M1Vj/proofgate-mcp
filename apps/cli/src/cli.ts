@@ -22,7 +22,7 @@ const TOOL_ALIASES: Record<string, ProofGateToolName> = {
 
 function resolveToolName(raw: string): ProofGateToolName | null {
   if (isProofGateToolName(raw)) return raw;
-  return TOOL_ALIASES[raw] ?? null;
+  return Object.hasOwn(TOOL_ALIASES, raw) ? TOOL_ALIASES[raw] ?? null : null;
 }
 
 export interface CliIo {
