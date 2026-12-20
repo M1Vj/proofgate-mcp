@@ -81,6 +81,35 @@ describe("ProofGate CLI & stdio MCP server", () => {
     expect(ssrfRun.getStderr()).toContain("SSRF_BLOCKED");
   });
 
+  test("rejects both input sources before any I/O, even when inline JSON is empty", async () => {
+    for (const flags of [
+      ["--input", "fictional.json", "--json", ""],
+      ["--json", "", "--input", "fictional.json"],
+    ]) {
+      let reads = 0;
+      let fetches = 0;
+      let stdout = "";
+      let stderr = "";
+      const exit = await runCli(["verify", "claim-grounding", ...flags], {
+        stdout: (text) => { stdout += text; },
+        stderr: (text) => { stderr += text; },
+        readFile: async () => {
+          reads += 1;
+          throw new Error("Unexpected file read");
+        },
+        fetchImpl: async () => {
+          fetches += 1;
+          throw new Error("Unexpected network request");
+        },
+      });
+      expect(exit).toBe(2);
+      expect(reads).toBe(0);
+      expect(fetches).toBe(0);
+      expect(stdout).toBe("");
+      expect(stderr).toContain("specify exactly one of --input");
+    }
+  });
+
   test("processes newline-delimited JSON-RPC over stdio (including ID-less notifications and batch arrays)", async () => {
     const out: string[] = [];
     await processMcpStdioLines(

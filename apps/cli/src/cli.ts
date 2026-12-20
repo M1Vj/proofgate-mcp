@@ -112,7 +112,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       }
     }
 
-    if ((inputPath && inlineJson) || (!inputPath && !inlineJson)) {
+    if ((inputPath === null) === (inlineJson === null)) {
       io.stderr("Error: specify exactly one of --input <file.json> or --json '<json>'.\n");
       return 2;
     }
