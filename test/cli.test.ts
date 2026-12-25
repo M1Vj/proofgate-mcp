@@ -166,7 +166,7 @@ describe("ProofGate CLI & stdio MCP server", () => {
     expect(batch[1]!.result?.tools?.length).toBe(5);
   });
 
-  test("does not consume a recognized option as an omitted file operand", async () => {
+  test("does not consume a recognized option as an omitted operand", async () => {
     const input = JSON.stringify({
       sources: [{ id: "s1", text: "Fictional quote" }],
       claims: [{ claim_id: "c1", source_id: "s1", verbatim_quote: "Fictional" }],
@@ -198,6 +198,7 @@ describe("ProofGate CLI & stdio MCP server", () => {
     for (const [flags, content, reason] of [
       [["--input", "--pretty"], input, "--input requires a file path"],
       [["--input", "--json", input], input, "--input requires a file path"],
+      [["--json", "--json", input], input, "--json requires a JSON payload string"],
       [["--json", input, "--baseline", "--pretty"], baseline, "--baseline requires a receipt JSON file path"],
     ] as const) {
       const attempt = fixture(content);
