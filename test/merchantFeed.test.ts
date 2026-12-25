@@ -130,6 +130,43 @@ describe("verify_merchant_feed", () => {
     expect(escapedAtEnd.findings.map(({ id }) => id)).toEqual(["INVALID_PRICE:row-2"]);
   });
 
+  test("distinguishes missing column coverage from a repaired or still invalid value", async () => {
+    const timestamp = "2026-03-01T08:00:00.000Z";
+    const invalid = HEALTHY_TSV.replace("in_stock", "available");
+    const missing = HEALTHY_TSV.replace("availability\t", "").replace("in_stock\t", "").replace("preorder\t", "");
+    const prior = await verifyMerchantFeed({ tsv_content: invalid });
+    const id = "INVALID_AVAILABILITY:row-2";
+    const missingId = "MISSING_REQUIRED_HEADER:availability";
+    expect(prior.findings.map((f) => f.id)).toEqual([id]);
+
+    for (const baseline of [{ baseline_receipt: prior }, { baseline_finding_ids: [id] }]) {
+      const unchanged = await verifyMerchantFeed({ tsv_content: invalid, ...baseline });
+      expect(unchanged.diff_vs_baseline).toEqual({ new: [], open: [id], resolved: [] });
+      const fixed = await verifyMerchantFeed({ tsv_content: HEALTHY_TSV, ...baseline });
+      expect(fixed.diff_vs_baseline).toEqual({ new: [], open: [], resolved: [id] });
+      const incomplete = await verifyMerchantFeed({ tsv_content: missing, timestamp_utc: timestamp, ...baseline });
+      expect(incomplete.findings.map((f) => f.id)).toEqual([missingId]);
+      expect(incomplete.diff_vs_baseline).toBeNull();
+      expect(incomplete.timestamp_utc).toBe(timestamp);
+      expect(incomplete.not_tested.find((n) => n.item === "Baseline comparison")?.reason)
+        .toMatch(/missing.*last comparable receipt/i);
+      expect(await verifyReceiptHash(incomplete)).toBe(true);
+    }
+
+    const partial = await verifyMerchantFeed({ tsv_content: missing.replace("49.99 USD", "bad") });
+    expect(partial.findings.map((f) => f.id)).toEqual(["INVALID_PRICE:row-2", missingId]);
+    expect(partial.not_tested.some((n) => n.item === "Baseline comparison")).toBe(false);
+    for (const baseline of [{ baseline_receipt: partial }, { baseline_finding_ids: [missingId] }]) {
+      const restored = await verifyMerchantFeed({ tsv_content: HEALTHY_TSV, timestamp_utc: timestamp, ...baseline });
+      expect(restored.status).toBe("pass");
+      expect(restored.timestamp_utc).toBe(timestamp);
+      expect(restored.diff_vs_baseline).toBeNull();
+      expect(restored.not_tested.find((n) => n.item === "Baseline comparison")?.reason)
+        .toMatch(/baseline.*missing.*last comparable receipt/i);
+      expect(await verifyReceiptHash(restored)).toBe(true);
+    }
+  });
+
   test("rejects a repeated required header without comparing or checking ambiguous values", async () => {
     const timestamp = "2026-03-01T08:00:00.000Z";
     const structuralRows = HEALTHY_TSV.split("\n");
