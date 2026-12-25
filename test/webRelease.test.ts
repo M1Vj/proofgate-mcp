@@ -30,6 +30,33 @@ const HEALTHY_HEADERS = {
 };
 
 describe("verify_web_release", () => {
+  test("tracks wildcard membership across robots.txt groups and line endings", async () => {
+    for (const [content, blocked] of [
+      ["User-agent: *\rDisallow: /", true],
+      ["User-agent: *\nUser-agent: ExampleBot\nDisallow: /", true],
+      ["User-agent: ExampleBot\r\nUser-agent: *\r\nDisallow: /", true],
+      ["User-agent: * # group\n\n# comment\nSitemap: https://site.example/map\nUser-agent: Bot\nDisallow: /", true],
+      ["User-agent: *\nDisallow: /\nAllow: /public", true],
+      ["User-agent: *\nDisallow: /\nUser-agent: Bot\nAllow: /", true],
+      ["User-agent: *\nAllow: /public\nUser-agent: Bot\nDisallow: /", false],
+      ["User-agent: *\nDisallow:\nUser-agent: Bot\nDisallow: /", false],
+      ["User-agent: *\nDisallow: /\nUser-agent: *\nAllow: /", false],
+      ["User-agent: *\nUser-agent: Bot\nAllow: /\nDisallow: /", false],
+    ] as const) {
+      const receipt = await verifyWebRelease({
+        html: HEALTHY_HTML, headers: HEALTHY_HEADERS,
+        check_robots_txt: true, robots_txt_content: content,
+      });
+      const finding = receipt.findings.find(({ id }) => id === "ROBOTS_TXT_DISALLOW_ALL");
+      expect(Boolean(finding)).toBe(blocked);
+      if (finding) {
+        expect(finding).toMatchObject({ severity: "error", locator: "robots.txt" });
+        expect(finding.message).toContain("Allow: /");
+        expect(finding.message).not.toContain("blocking all crawlers");
+      }
+      expect(await verifyReceiptHash(receipt)).toBe(true);
+    }
+  });
 
   test("inline HTML only fetches enabled policy files whose content is missing", async () => {
     const fetched: string[] = [];
