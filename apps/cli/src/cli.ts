@@ -99,6 +99,14 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 
     for (let i = 1; i < rest.length; i++) {
       const arg = rest[i]!;
+      if (
+        (arg === "--input" && inputPath !== null) ||
+        (arg === "--json" && inlineJson !== null) ||
+        (arg === "--baseline" && baselinePath !== null)
+      ) {
+        io.stderr(`Error: specify ${arg} only once.\n`);
+        return 2;
+      }
       if (arg === "--input") {
         inputPath = rest[++i] ?? null;
         if (!inputPath || flags.has(inputPath)) {
@@ -107,7 +115,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         }
       } else if (arg === "--json") {
         inlineJson = rest[++i] ?? null;
-        if (inlineJson === null) {
+        if (inlineJson === null || flags.has(inlineJson)) {
           io.stderr("Error: --json requires a JSON payload string.\n");
           return 2;
         }
@@ -145,11 +153,19 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     }
 
     if (baselinePath) {
+      if (Object.hasOwn(parsedArgs, "baseline_finding_ids") || Object.hasOwn(parsedArgs, "baseline_receipt")) {
+        io.stderr("Error: --baseline cannot be combined with baseline_finding_ids or baseline_receipt in the input JSON.\n");
+        return 2;
+      }
       try {
         const baselineRaw = await io.readFile(baselinePath);
         const baselineParsed = JSON.parse(baselineRaw);
         if (!Array.isArray(baselineParsed?.findings)) {
           io.stderr("Error: --baseline JSON must contain a top-level findings array.\n");
+          return 2;
+        }
+        if (isProofGateToolName(baselineParsed.tool) && baselineParsed.tool !== toolName) {
+          io.stderr(`Error: --baseline is for ${baselineParsed.tool}, but this command runs ${toolName}.\n`);
           return 2;
         }
         parsedArgs["baseline_receipt"] = baselineParsed;

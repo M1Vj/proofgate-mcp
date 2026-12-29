@@ -108,6 +108,8 @@ bun test
 
 ### CLI
 
+Supply exactly one input with `--input` or `--json`. Each takes a single value and may appear only once. To compare runs, use one `--baseline` file from the same verifier or embed `baseline_finding_ids` or `baseline_receipt` in the input. Combining a file baseline with either embedded field exits with code `2`, even when the ID list is empty.
+
 ```bash
 # Run an offline claim grounding verification
 bun apps/cli/src/cli.ts verify claim-grounding \
