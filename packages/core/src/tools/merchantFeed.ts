@@ -23,14 +23,24 @@ const REQUIRED_COLUMNS = [
   "price",
 ] as const;
 
-function hasAmbiguousBaseline(input: VerifyMerchantFeedInput): boolean {
-  const baselineIds = extractBaselineFindingIds(input);
-  return (
-    baselineIds !== undefined &&
-    baselineIds.some((id) =>
-      REQUIRED_COLUMNS.some((column) => id === `DUPLICATE_REQUIRED_HEADER:${column}`),
-    )
-  );
+function skippedComparisonReason(
+  baselineIds: string[] | undefined,
+  ambiguousHeader: boolean,
+  missingHeader: boolean,
+): string | undefined {
+  if (baselineIds === undefined) return;
+  if (ambiguousHeader) {
+    return "Row checks were skipped; compare recovery against the last comparable receipt.";
+  }
+  if (missingHeader) {
+    return "A required header is missing, so its values could not be checked. Use the last comparable receipt.";
+  }
+  if (REQUIRED_COLUMNS.some((col) => baselineIds.includes(`DUPLICATE_REQUIRED_HEADER:${col}`))) {
+    return "The baseline skipped row checks because a required header was repeated. Use the last comparable receipt.";
+  }
+  if (REQUIRED_COLUMNS.some((col) => baselineIds.includes(`MISSING_REQUIRED_HEADER:${col}`))) {
+    return "The baseline was missing a required header, so its values could not be checked. Use the last comparable receipt.";
+  }
 }
 
 const AVAILABILITY_VALUES = new Set(["in_stock", "out_of_stock", "preorder", "backorder"]);
@@ -200,6 +210,7 @@ export async function verifyMerchantFeed(
     headerSet.add(name);
   }
   const ambiguousHeader = REQUIRED_COLUMNS.some((col) => repeatedHeaders.has(col));
+  const missingHeader = REQUIRED_COLUMNS.some((col) => !headerSet.has(col));
 
   for (const col of REQUIRED_COLUMNS) {
     if (repeatedHeaders.has(col)) {
@@ -428,20 +439,11 @@ export async function verifyMerchantFeed(
       item: "Product row values",
       reason: "A required header is repeated, so row values are ambiguous. Row-width checks still ran.",
     });
-    if (extractBaselineFindingIds(input) !== undefined) {
-      notTested.push({
-        item: "Baseline comparison",
-        reason: "Row checks were skipped; compare recovery against the last comparable receipt.",
-      });
-    }
   }
 
-  const useLastComparableReceipt = !ambiguousHeader && hasAmbiguousBaseline(input);
-  if (useLastComparableReceipt) {
-    notTested.push({
-      item: "Baseline comparison",
-      reason: "The baseline skipped row checks because a required header was repeated. Use the last comparable receipt.",
-    });
+  const reason = skippedComparisonReason(extractBaselineFindingIds(input), ambiguousHeader, missingHeader);
+  if (reason) {
+    notTested.push({ item: "Baseline comparison", reason });
   }
 
   const errorCount = findings.filter((f) => f.severity === "error").length;
@@ -461,6 +463,6 @@ export async function verifyMerchantFeed(
     summary,
     findings,
     notTested,
-    baselineInput: ambiguousHeader || useLastComparableReceipt ? { timestamp_utc: input.timestamp_utc } : input,
+    baselineInput: reason ? { timestamp_utc: input.timestamp_utc } : input,
   });
 }

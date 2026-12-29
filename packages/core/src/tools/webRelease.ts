@@ -54,9 +54,10 @@ function normalizeUrlForComparison(raw: string): string {
   }
 }
 
-function robotsTxtBlocksAll(content: string): boolean {
-  const lines = content.split(/\r?\n/);
-  let inWildcardAgent = false;
+function hasWildcardRootDisallow(content: string): boolean {
+  const lines = content.split(/\r\n|[\r\n]/);
+  let wildcardGroup = false;
+  let hasRules = false;
   let hasDisallowRoot = false;
   let hasAllowRoot = false;
 
@@ -69,11 +70,15 @@ function robotsTxtBlocksAll(content: string): boolean {
     const value = line.slice(colon + 1).trim();
 
     if (directive === "user-agent") {
-      inWildcardAgent = value === "*";
-    } else if (inWildcardAgent && directive === "disallow" && value === "/") {
-      hasDisallowRoot = true;
-    } else if (inWildcardAgent && directive === "allow" && value === "/") {
-      hasAllowRoot = true;
+      // Consecutive agents share rules. Only an agent after a rule starts a new group.
+      if (hasRules) wildcardGroup = false;
+      hasRules = false;
+      if (value === "*") wildcardGroup = true;
+    } else if (directive === "disallow" || directive === "allow") {
+      hasRules = true;
+      if (!wildcardGroup || value !== "/") continue;
+      if (directive === "disallow") hasDisallowRoot = true;
+      else hasAllowRoot = true;
     }
   }
 
@@ -301,13 +306,13 @@ export async function verifyWebRelease(
       });
     }
 
-    if (robotsBody !== undefined && robotsTxtBlocksAll(robotsBody)) {
+    if (robotsBody !== undefined && hasWildcardRootDisallow(robotsBody)) {
       findings.push({
         id: "ROBOTS_TXT_DISALLOW_ALL",
         severity: "error",
         locator: robotsLocator,
-        message: "robots.txt contains 'User-agent: *' with 'Disallow: /', blocking all crawlers.",
-        remediation: "Remove the global 'Disallow: /' rule before releasing to production.",
+        message: "robots.txt specifies 'Disallow: /' for 'User-agent: *' without an equal 'Allow: /'. More specific paths or named crawler groups may differ.",
+        remediation: "Remove the wildcard 'Disallow: /' rule if crawlers should have access to the root.",
       });
     }
   } else {

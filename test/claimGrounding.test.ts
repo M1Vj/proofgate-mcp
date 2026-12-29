@@ -9,6 +9,53 @@ const SOURCE_TEXT =
   "Quarterly revenue reached $4.2M in Q3 2026, with 99.95% uptime across three regions.";
 
 describe("verify_claim_grounding", () => {
+  test("ambiguous offset errors show an example without choosing an occurrence", async () => {
+    for (const [text, quote, normalize, first, second, wrong] of [
+      ["North gate opened. South gate opened.", "gate opened", false, 6, 25, 19],
+      ["North  gate\nopened. South gate\topened.", "gate opened", true, 7, 26, 20],
+      ["🚪ababa", "aba", false, 2, 4, 1],
+      ["🚪  a\tb a  b a", "a b a", true, 4, 8, 3],
+    ] as const) {
+      const input = {
+        sources: [{ id: "s", text }],
+        normalize_whitespace: normalize,
+        baseline_finding_ids: ["OFFSET_MISMATCH:c"],
+      };
+      const claim = { claim_id: "c", source_id: "s", verbatim_quote: quote };
+      const mismatch = await verifyClaimGrounding({ ...input, claims: [{ ...claim, expected_offset: wrong }] });
+      expect(mismatch.status).toBe("fail");
+      expect(mismatch.summary).toBe("0/1 claims verified; 1 grounding finding(s) detected.");
+      expect(mismatch.diff_vs_baseline).toEqual({ new: [], open: ["OFFSET_MISMATCH:c"], resolved: [] });
+      expect(mismatch.findings).toHaveLength(1);
+      const finding = mismatch.findings[0]!;
+      expect(finding).toMatchObject({ id: "OFFSET_MISMATCH:c", locator: "claim:c", severity: "error" });
+      expect(finding.message).toMatch(/multiple matches/i);
+      expect(finding.message).toContain("offset " + first);
+      expect(finding.remediation).toMatch(/intended occurrence.*UTF-16/);
+      expect(finding.remediation).not.toContain("Update expected_offset to " + first);
+      expect(await verifyReceiptHash(mismatch)).toBe(true);
+
+      for (const valid of [claim, { ...claim, expected_offset: first }, { ...claim, expected_offset: second }]) {
+        const receipt = await verifyClaimGrounding({ ...input, claims: [valid] });
+        expect(receipt.status).toBe("pass");
+        expect(receipt.diff_vs_baseline?.resolved).toEqual(["OFFSET_MISMATCH:c"]);
+        expect(await verifyReceiptHash(receipt)).toBe(true);
+      }
+    }
+  });
+
+  test("still recommends the only matching original offset", async () => {
+    for (const normalize_whitespace of [true, false]) {
+      const receipt = await verifyClaimGrounding({
+        sources: [{ id: "s", text: "🚪   gate" }],
+        claims: [{ source_id: "s", verbatim_quote: "gate", expected_offset: 1 }],
+        normalize_whitespace,
+      });
+      expect(receipt.findings[0]?.remediation).toContain("Update expected_offset to 5");
+      expect(await verifyReceiptHash(receipt)).toBe(true);
+    }
+  });
+
   test("Healthy -> Targeted Fault -> Restored lifecycle with baseline diff and SHA-256 receipt", async () => {
     const fixedTs = "2026-12-07T00:00:00.000Z";
     const quote = "$4.2M in Q3 2026";

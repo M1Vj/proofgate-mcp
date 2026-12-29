@@ -83,6 +83,13 @@ function unknownSourceFindingId(claimKey: string, sourceId: string): string {
   return `UNKNOWN_SOURCE_ID:v2.${tuple}`;
 }
 
+function ambiguousOffsetAdvice(claimKey: string, expected: number, first: number) {
+  return {
+    message: `Quote for claim '${claimKey}' has multiple matches, none at expected_offset ${expected}. The first match at offset ${first} is one example.`,
+    remediation: "Inspect the intended occurrence and set expected_offset to its UTF-16 start index in the original source.",
+  };
+}
+
 export async function verifyClaimGrounding(
   input: VerifyClaimGroundingInput,
 ): Promise<ProofGateReceiptV1> {
@@ -148,12 +155,16 @@ export async function verifyClaimGrounding(
           sourceText.slice(expectedOffset, expectedOffset + claim.verbatim_quote.length) ===
           claim.verbatim_quote;
         if (!matchesAtExpected) {
+          // Advance by one code unit so overlapping occurrences count.
+          const repeated = sourceText.indexOf(claim.verbatim_quote, firstIndex + 1) !== -1;
           findings.push({
             id: `OFFSET_MISMATCH:${claimKey}`,
             severity: "error",
             locator,
-            message: `Quote for claim '${claimKey}' was not found at expected_offset ${expectedOffset} (first exact match at offset ${firstIndex}).`,
-            remediation: `Update expected_offset to ${firstIndex} or verify the locator against source '${claim.source_id}'.`,
+            ...(repeated ? ambiguousOffsetAdvice(claimKey, expectedOffset, firstIndex) : {
+              message: `Quote for claim '${claimKey}' was not found at expected_offset ${expectedOffset} (first exact match at offset ${firstIndex}).`,
+              remediation: `Update expected_offset to ${firstIndex} or verify the locator against source '${claim.source_id}'.`,
+            }),
           });
           continue;
         }
@@ -185,8 +196,10 @@ export async function verifyClaimGrounding(
           id: `OFFSET_MISMATCH:${claimKey}`,
           severity: "error",
           locator,
-          message: `Normalized quote for claim '${claimKey}' did not start at expected_offset ${expectedOffset} (matched at offset ${matchOffsets[0]}).`,
-          remediation: `Update expected_offset to ${matchOffsets[0]} to match the source start position.`,
+          ...(matchOffsets.length > 1 ? ambiguousOffsetAdvice(claimKey, expectedOffset, matchOffsets[0]!) : {
+            message: `Normalized quote for claim '${claimKey}' did not start at expected_offset ${expectedOffset} (matched at offset ${matchOffsets[0]}).`,
+            remediation: `Update expected_offset to ${matchOffsets[0]} to match the source start position.`,
+          }),
         });
         continue;
       }
