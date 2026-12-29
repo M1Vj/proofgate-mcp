@@ -5,6 +5,8 @@
 [![Glama MCP Server](https://glama.ai/mcp/servers/M1Vj/proofgate-mcp/badges/score.svg)](https://glama.ai/mcp/servers/M1Vj/proofgate-mcp)
 [![Glama MCP Connector](https://glama.ai/mcp/connectors/io.github.M1Vj/proofgate-mcp/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.M1Vj/proofgate-mcp)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-m1vj-proofgate-mcp-fc9ca008/badge.svg)](https://www.tensorblock.co/mcp/servers/github-m1vj-proofgate-mcp-fc9ca008)
+
 Deterministic live and offline preflight verification server, REST API, [Apify Standby Pay-Per-Event Actor](https://apify.com/m1vj/proofgate-mcp), and MIT CLI. Every verification run emits a SHA-256 hashed `proofgate_receipt_v1` JSON receipt with explicit `not_tested[]` boundaries and baseline diffing (`new`, `open`, `resolved`).
 
 Zero LLM calls. Zero Python runtime dependencies. `packages/core` uses Web-standard `fetch` and `crypto.subtle` only, running identically across Cloudflare Workers, Bun, Node 20+, and Docker.
